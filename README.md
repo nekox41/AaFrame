@@ -1,8 +1,8 @@
-<!-- Project art: the portrait is based on the same original OC artwork used by Warframe-PPOCR. -->
-<table>
+<!-- Project artwork: assets/logo.png and assets/right.png are the project identity and hero illustration. -->
+<table border="0" cellpadding="0" cellspacing="0">
   <tr>
-    <td width="64%" valign="middle">
-      <p><img src="assets/project-icon.svg" width="64" alt="Aa's Warframe Tools icon" /></p>
+    <td width="62%" valign="middle" align="left">
+      <p><img src="assets/logo.png" width="88" alt="Aa's Warframe Tools project logo" /></p>
       <h1>Aa's Warframe Tools</h1>
       <p><strong>让 Warframe 奖励识别更快、更准，也更直观。</strong></p>
       <p>面向 Warframe 的本地优先辅助工具，首个重点是<strong>虚空裂缝遗物奖励识别与市场数据展示</strong>。</p>
@@ -13,8 +13,8 @@
         <a href="https://github.com/nekox41/Warframe-PPOCR"><img alt="OCR" src="https://img.shields.io/badge/OCR-Warframe--PPOCR-8fa9d7?style=flat-square" /></a>
       </p>
     </td>
-    <td width="36%" valign="middle">
-      <img src="assets/aa-portrait.svg" width="100%" alt="Aa original character — pink-haired catgirl illustration" />
+    <td width="38%" valign="middle" align="right">
+      <img src="assets/right.png" width="100%" alt="Aa original character — painterly project hero illustration" />
     </td>
   </tr>
 </table>
@@ -69,14 +69,12 @@ Overlay 展示实际奖励与价值信息
 
 ## 主要设计目标
 
-| 模块 | 目标 |
-| --- | --- |
-| **日志识别** | 从游戏日志提前获取队伍遗物信息，尽可能在奖励出现前完成准备 |
-| **奖励识别** | 使用 Warframe 专用自训练 OCR，识别奖励界面的中文物品名称 |
-| **市场统计** | 展示部件与 Prime 套装各自的 48 小时成交均价、成交量 |
-| **智能缓存** | 按需请求、请求去重、过期刷新，并保留可用的旧缓存 |
-| **现代 UI** | 使用轻量、清晰的桌面界面与游戏内 Overlay 展示结果 |
-| **本地优先** | 不上传游戏日志或截图到自建服务器，不依赖第三方聚合服务 |
+- **日志识别：** 从游戏日志提前获取队伍遗物信息，尽可能在奖励出现前完成准备。
+- **奖励识别：** 使用 Warframe 专用自训练 OCR，识别奖励界面的中文物品名称。
+- **市场统计：** 展示部件与 Prime 套装各自的 48 小时成交均价、成交量。
+- **智能缓存：** 按需请求、请求去重、过期刷新，并保留可用的旧缓存。
+- **现代 UI：** 使用轻量、清晰的桌面界面与游戏内 Overlay 展示结果。
+- **本地优先：** 不上传游戏日志或截图到自建服务器，不依赖第三方聚合服务。
 
 ## OCR 引擎
 
