@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Aa's Warframe Tools</title>
+  <desc id="desc">A midnight-blue emblem with pink cat ears, round glasses and a cherry blossom.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#111b35"/>
+      <stop offset="1" stop-color="#29334f"/>
+    </linearGradient>
+    <radialGradient id="aura">
+      <stop offset="0" stop-color="#7fa7c9" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#7fa7c9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd0e3"/>
+      <stop offset=".48" stop-color="#e99dc5"/>
+      <stop offset="1" stop-color="#b978a9"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff0e9"/>
+      <stop offset="1" stop-color="#f0cbd1"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+  </defs>
+  <rect x="10" y="10" width="492" height="492" rx="118" fill="url(#bg)" stroke="#647b9d" stroke-opacity=".5" stroke-width="3"/>
+  <circle cx="258" cy="226" r="196" fill="url(#aura)"/>
+  <path d="M74 334 C122 116 383 63 438 292" fill="none" stroke="#a9c9df" stroke-opacity=".18" stroke-width="2"/>
+  <path d="M95 382 C180 446 337 450 417 368" fill="none" stroke="#e9b6d0" stroke-opacity=".22" stroke-width="2"/>
+  <g fill="#f3c7dc" opacity=".85">
+    <circle cx="91" cy="135" r="3"/><circle cx="421" cy="117" r="3"/><circle cx="405" cy="390" r="2.5"/>
+    <path d="M118 88 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4z"/>
+    <path d="M397 282 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" fill="#d8c5ee"/>
+  </g>
+  <!-- Cat ears and hair silhouette -->
+  <path d="M150 185 L112 73 Q107 57 123 66 L226 128 Q256 111 286 128 L389 66 Q405 57 400 75 L362 190"
+        fill="url(#hair)" stroke="#f7d4e5" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M145 147 L126 91 L187 132" fill="#f6aeca" opacity=".72"/>
+  <path d="M367 147 L386 91 L325 132" fill="#f6aeca" opacity=".72"/>
+  <path d="M117 302 C101 209 130 133 205 111 C254 92 319 107 361 143 C405 181 415 265 389 350
+           L414 410 C343 455 169 455 96 408 L127 359 Z"
+        fill="url(#hair)" stroke="#f7d4e5" stroke-width="7" stroke-linejoin="round"/>
+  <!-- Face -->
+  <path d="M169 206 C178 158 215 137 257 139 C304 137 342 166 350 211
+           C360 276 332 349 286 376 C267 388 245 388 226 375 C180 346 155 278 169 206Z"
+        fill="url(#face)" stroke="#f7d8dc" stroke-width="4"/>
+  <!-- Side locks and bangs -->
+  <path d="M146 205 C152 154 190 119 230 119 C211 149 206 176 211 206
+           C193 190 181 191 169 217 L157 309 C145 281 140 241 146 205Z" fill="url(#hair)"/>
+  <path d="M225 125 C247 148 252 174 248 204 C270 180 288 169 308 171
+           C302 191 304 207 317 221 C331 197 342 190 356 196
+           C347 151 311 120 271 115Z" fill="#f6c1d8"/>
+  <path d="M353 215 C372 266 358 331 329 365 C360 355 383 326 391 288 L381 210Z" fill="#c986b5"/>
+  <!-- Eyes -->
+  <path d="M198 264 Q218 247 238 263" fill="none" stroke="#617b98" stroke-width="7" stroke-linecap="round"/>
+  <path d="M276 263 Q296 247 316 264" fill="none" stroke="#617b98" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="220" cy="271" r="5" fill="#758eaa"/><circle cx="294" cy="271" r="5" fill="#758eaa"/>
+  <path d="M249 304 Q257 310 265 304" fill="none" stroke="#c8899e" stroke-width="3" stroke-linecap="round"/>
+  <!-- Round glasses -->
+  <g fill="none" stroke="#738ba6" stroke-width="5">
+    <circle cx="218" cy="270" r="31"/><circle cx="296" cy="270" r="31"/>
+    <path d="M249 267 Q257 260 265 267"/>
+    <path d="M187 261 L176 256 M327 261 L338 256" stroke-linecap="round"/>
+  </g>
+  <!-- Neck and blouse collar -->
+  <path d="M228 369 L226 402 L256 428 L287 402 L283 369" fill="#f0c7cc"/>
+  <path d="M158 423 Q198 390 226 395 L256 428 L286 395 Q323 394 356 423
+           L379 468 L132 468Z" fill="#f5f3f2" stroke="#d8d8e4" stroke-width="4"/>
+  <path d="M226 396 L256 428 L286 396 L273 455 L256 441 L239 455Z" fill="#28334d"/>
+  <path d="M153 430 Q178 411 199 413 L222 445" fill="none" stroke="#d7a7c5" stroke-width="4"/>
+  <!-- Ribbon and blossom -->
+  <path d="M181 151 Q151 125 140 153 Q146 177 177 172 Q154 196 177 209 Q201 193 194 169Z" fill="#202b46" stroke="#f1c7dc" stroke-width="4"/>
+  <g transform="translate(348 157)">
+    <g fill="#fff0f5" stroke="#e9b1cf" stroke-width="2">
+      <ellipse cx="0" cy="-13" rx="8" ry="13"/><ellipse cx="12" cy="-3" rx="8" ry="13" transform="rotate(72 12 -3)"/>
+      <ellipse cx="7" cy="11" rx="8" ry="13" transform="rotate(144 7 11)"/><ellipse cx="-7" cy="11" rx="8" ry="13" transform="rotate(216 -7 11)"/>
+      <ellipse cx="-12" cy="-3" rx="8" ry="13" transform="rotate(288 -12 -3)"/>
+    </g>
+    <circle r="5" fill="#e6c58d"/>
+  </g>
+  <text x="256" y="486" text-anchor="middle" font-family="Georgia, serif" font-size="35" font-weight="bold" fill="#d9e3f0" letter-spacing="2">Aa</text>
+</svg>

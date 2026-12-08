@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="780" height="1080" viewBox="0 0 780 1080" role="img" aria-labelledby="title desc">
+  <title id="title">Aa — Warframe Tools</title>
+  <desc id="desc">A soft-edged vertical portrait using the pink-haired catgirl OC artwork from Warframe-PPOCR, with midnight blue, mist blue and cherry blossom accents.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#10182d"/>
+      <stop offset=".52" stop-color="#202b46"/>
+      <stop offset="1" stop-color="#111a31"/>
+    </linearGradient>
+    <radialGradient id="mist" cx="58%" cy="40%" r="70%">
+      <stop offset="0" stop-color="#9bbbd5" stop-opacity=".28"/>
+      <stop offset=".55" stop-color="#7f91b9" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#10182d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="edgeMask" cx="56%" cy="42%" r="73%">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset=".62" stop-color="#fff"/>
+      <stop offset="1" stop-color="#000"/>
+    </radialGradient>
+    <linearGradient id="verticalFade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#10182d" stop-opacity=".78"/>
+      <stop offset=".16" stop-color="#10182d" stop-opacity="0"/>
+      <stop offset=".82" stop-color="#10182d" stop-opacity="0"/>
+      <stop offset="1" stop-color="#10182d" stop-opacity=".92"/>
+    </linearGradient>
+    <filter id="softBlur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <mask id="softEdges">
+      <rect width="780" height="1080" fill="url(#edgeMask)"/>
+    </mask>
+    <clipPath id="rounded">
+      <rect width="780" height="1080" rx="42"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#rounded)">
+    <rect width="780" height="1080" fill="url(#background)"/>
+    <rect width="780" height="1080" fill="url(#mist)"/>
+    <!-- Soft underpainting at the edges, followed by a sharper central portrait. -->
+    <image x="-1380" y="0" width="2160" height="1080" href="aa-reference.png" xlink:href="aa-reference.png" preserveAspectRatio="none" opacity=".56" filter="url(#softBlur)"/>
+    <image x="-1380" y="0" width="2160" height="1080" href="aa-reference.png" xlink:href="aa-reference.png" preserveAspectRatio="none" mask="url(#softEdges)"/>
+    <rect width="780" height="1080" fill="url(#verticalFade)"/>
+    <!-- Quiet orbital lines and tiny stars. -->
+    <path d="M-80 360 C150 80 530 20 850 250" fill="none" stroke="#a7c9df" stroke-opacity=".25" stroke-width="2"/>
+    <path d="M-80 430 C170 180 540 120 850 340" fill="none" stroke="#d9b5d0" stroke-opacity=".18" stroke-width="1.5"/>
+    <path d="M-50 810 C190 960 550 980 850 760" fill="none" stroke="#a7c9df" stroke-opacity=".18" stroke-width="2"/>
+    <g fill="#f4d4e4">
+      <circle cx="86" cy="214" r="3"/><circle cx="686" cy="174" r="2.5"/><circle cx="94" cy="780" r="2"/>
+      <circle cx="674" cy="878" r="3"/><circle cx="596" cy="98" r="2"/>
+      <path d="M126 340 l4 11 11 4 -11 4 -4 11 -4 -11 -11 -4 11 -4z"/>
+      <path d="M690 554 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" fill="#d5d8ee"/>
+    </g>
+    <!-- Loose cherry-blossom accents. -->
+    <g transform="translate(104 132)" opacity=".8">
+      <g fill="#f5c9dc" stroke="#f8e2eb" stroke-width="1.5">
+        <ellipse cx="0" cy="-15" rx="7" ry="13"/><ellipse cx="14" cy="-4" rx="7" ry="13" transform="rotate(72 14 -4)"/>
+        <ellipse cx="9" cy="12" rx="7" ry="13" transform="rotate(144 9 12)"/><ellipse cx="-9" cy="12" rx="7" ry="13" transform="rotate(216 -9 12)"/>
+        <ellipse cx="-14" cy="-4" rx="7" ry="13" transform="rotate(288 -14 -4)"/>
+      </g><circle r="4" fill="#e6c58d"/>
+    </g>
+    <g transform="translate(690 742) scale(.72)" opacity=".62">
+      <g fill="#f2c1d7" stroke="#f8e2eb" stroke-width="1.5">
+        <ellipse cx="0" cy="-15" rx="7" ry="13"/><ellipse cx="14" cy="-4" rx="7" ry="13" transform="rotate(72 14 -4)"/>
+        <ellipse cx="9" cy="12" rx="7" ry="13" transform="rotate(144 9 12)"/><ellipse cx="-9" cy="12" rx="7" ry="13" transform="rotate(216 -9 12)"/>
+        <ellipse cx="-14" cy="-4" rx="7" ry="13" transform="rotate(288 -14 -4)"/>
+      </g><circle r="4" fill="#e6c58d"/>
+    </g>
+    <rect x="18" y="18" width="744" height="1044" rx="34" fill="none" stroke="#9ab6d0" stroke-opacity=".18" stroke-width="2"/>
+  </g>
+</svg>
