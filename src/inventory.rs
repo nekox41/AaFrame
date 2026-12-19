@@ -2,12 +2,162 @@ use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, HashMap},
     env, fs,
+    io::Write as _,
+    os::windows::process::CommandExt,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
     sync::{Mutex, OnceLock},
     time::UNIX_EPOCH,
 };
+use crate::game_memory;
 type Result<T> = std::result::Result<T, String>;
 const LIMIT: u64 = 32 * 1024 * 1024;
+const INVENTORY_HOSTS: [&str; 2] = ["api.warframe.com", "mobile.warframe.com"];
+
+#[derive(Debug)]
+enum FetchFailure {
+    InvalidSession,
+    Other(String),
+}
+
+fn valid_authz(authz: &str) -> bool {
+    authz.starts_with("?accountId=")
+        && authz.contains("&nonce=")
+        && authz
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'?' | b'&' | b'='))
+}
+
+/// Fetch through curl's stdin config so the temporary session query never
+/// appears in a process command line. Only official HTTPS inventory endpoints
+/// are accepted; the response is never logged or written raw to disk.
+fn curl_inventory(host: &str, authz: &str) -> std::result::Result<String, FetchFailure> {
+    if !valid_authz(authz) {
+        return Err(FetchFailure::Other("游戏会话凭据格式异常".into()));
+    }
+    let curl = PathBuf::from(
+        env::var_os("SystemRoot")
+            .ok_or_else(|| FetchFailure::Other("缺少系统目录".into()))?,
+    )
+    .join("System32/curl.exe");
+    let mut child = Command::new(curl)
+        .creation_flags(0x08000000)
+        .args([
+            "-q",
+            "--silent",
+            "--show-error",
+            "--compressed",
+            "--max-time",
+            "30",
+            "--max-filesize",
+            "33554433",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--write-out",
+            "\n%{http_code}",
+            "--config",
+            "-",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| FetchFailure::Other("无法启动 Windows curl".into()))?;
+    {
+        let stdin = child
+            .stdin
+            .as_mut()
+            .ok_or_else(|| FetchFailure::Other("无法写入库存请求".into()))?;
+        let url = format!("https://{host}/api/inventory.php{authz}");
+        writeln!(stdin, "url = \"{url}\"")
+            .and_then(|_| stdin.flush())
+            .map_err(|_| FetchFailure::Other("无法写入库存请求".into()))?;
+    }
+    drop(child.stdin.take());
+    let output = child
+        .wait_with_output()
+        .map_err(|_| FetchFailure::Other("读取游戏库存响应失败".into()))?;
+    if !output.status.success() {
+        if output.status.code() == Some(63) {
+            return Err(FetchFailure::Other("游戏库存响应超过 32 MB".into()));
+        }
+        return Err(FetchFailure::Other(format!(
+            "无法连接游戏库存接口（curl 退出码 {}）",
+            output.status.code().unwrap_or(-1)
+        )));
+    }
+    parse_curl_inventory(&output.stdout)
+}
+
+fn parse_curl_inventory(stdout: &[u8]) -> std::result::Result<String, FetchFailure> {
+    if stdout.len() < 4 || stdout[stdout.len() - 4] != b'\n' {
+        return Err(FetchFailure::Other("游戏库存接口返回空响应".into()));
+    }
+    let split = stdout.len() - 4;
+    let status = std::str::from_utf8(&stdout[split + 1..])
+        .ok()
+        .and_then(|value| value.parse::<u16>().ok())
+        .ok_or_else(|| FetchFailure::Other("游戏库存接口返回异常状态".into()))?;
+    let body = &stdout[..split];
+    if body.len() as u64 > LIMIT {
+        return Err(FetchFailure::Other("游戏库存响应超过 32 MB".into()));
+    }
+    if matches!(status, 400 | 401 | 403) {
+        return Err(FetchFailure::InvalidSession);
+    }
+    if !(200..300).contains(&status) {
+        return Err(FetchFailure::Other(format!(
+            "游戏库存接口返回 HTTP {status}"
+        )));
+    }
+    let value: Value = serde_json::from_slice(body)
+        .map_err(|_| FetchFailure::Other("游戏库存接口返回的数据无法解析".into()))?;
+    if !value.is_object() {
+        return Err(FetchFailure::Other("游戏库存接口返回的数据格式异常".into()));
+    }
+    String::from_utf8(body.to_vec())
+        .map_err(|_| FetchFailure::Other("游戏库存接口返回的数据不是 UTF-8".into()))
+}
+
+fn fetch_inventory_with_session(authz: &str) -> std::result::Result<String, FetchFailure> {
+    let mut rejected = false;
+    let mut last_error = "无法连接游戏库存接口".to_string();
+    for host in INVENTORY_HOSTS {
+        match curl_inventory(host, authz) {
+            Ok(raw) => return Ok(raw),
+            Err(FetchFailure::InvalidSession) => {
+                rejected = true;
+                last_error = "游戏拒绝了当前会话凭据".into();
+            }
+            Err(FetchFailure::Other(message)) => last_error = message,
+        }
+    }
+    if rejected {
+        Err(FetchFailure::InvalidSession)
+    } else {
+        Err(FetchFailure::Other(last_error))
+    }
+}
+
+fn fetch_inventory_from_memory() -> Result<String> {
+    let authz = game_memory::session(false)?;
+    match fetch_inventory_with_session(&authz) {
+        Ok(raw) => Ok(raw),
+        Err(FetchFailure::InvalidSession) => {
+            game_memory::invalidate();
+            let authz = game_memory::session(true)?;
+            fetch_inventory_with_session(&authz).map_err(|failure| match failure {
+                FetchFailure::InvalidSession => {
+                    "游戏拒绝了当前会话凭据，请完全退出游戏并重新登录当前账号后再试".into()
+                }
+                FetchFailure::Other(message) => message,
+            })
+        }
+        Err(FetchFailure::Other(message)) => Err(message),
+    }
+}
 
 fn base() -> Result<PathBuf> {
     Ok(PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("缺少本机数据目录")?).join("AaWarframe"))
@@ -171,10 +321,28 @@ fn mtime(p: &Path) -> u64 {
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |t| t.as_millis() as u64)
 }
+fn now_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
 fn sync(dir: &Path, action: &str, input: Option<String>, auto: Vec<PathBuf>) -> Result<Value> {
     let out = dir.join("inventory.json");
     match action {
         "status" => return Ok(json!({"folder":dir,"saved":out.is_file()})),
+        "memory" => {
+            let raw = fetch_inventory_from_memory()?;
+            let items = normalize(&raw)?;
+            let snapshot = json!({
+                "format": "aa-items-v1",
+                "items": items,
+                "source": "游戏内存",
+                "updated": now_millis(),
+            });
+            replace(&out, snapshot.to_string().as_bytes())?;
+            return Ok(snapshot);
+        }
         "load" | "auto" | "import" => {}
         _ => return Err("未知同步操作".into()),
     }
@@ -182,10 +350,7 @@ fn sync(dir: &Path, action: &str, input: Option<String>, auto: Vec<PathBuf>) -> 
         (
             input.ok_or("请选择文件")?,
             "手动导入",
-            std::time::SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis() as u64,
+            now_millis(),
         )
     } else {
         let path = match action {
@@ -270,5 +435,53 @@ mod tests {
             assert!(run(action, None).is_err());
         }
         assert_eq!(run("load", None).unwrap(), doc);
+    }
+
+    #[test]
+    fn parses_curl_inventory_status_and_payload() {
+        let ok = b"{\"MiscItems\":[]}\n200";
+        assert_eq!(parse_curl_inventory(ok).unwrap(), "{\"MiscItems\":[]}");
+        assert!(matches!(
+            parse_curl_inventory(b"denied\n403"),
+            Err(FetchFailure::InvalidSession)
+        ));
+        assert!(matches!(
+            parse_curl_inventory(b"oops\n502"),
+            Err(FetchFailure::Other(_))
+        ));
+        assert!(matches!(
+            parse_curl_inventory(b"[]\n200"),
+            Err(FetchFailure::Other(_))
+        ));
+    }
+
+    #[test]
+    fn only_accepts_generated_auth_query_shape() {
+        assert!(valid_authz(
+            "?accountId=0123456789abcdef01234567&nonce=1712345678901"
+        ));
+        for bad in [
+            "https://evil.test/?accountId=0123456789abcdef01234567&nonce=1",
+            "?accountId=0123456789abcdef01234567&nonce=1\n",
+            "?accountId=0123456789abcdef01234567",
+            "?accountId=0123456789abcdef01234567&nonce=\"x",
+        ] {
+            assert!(!valid_authz(bad));
+        }
+    }
+
+    #[test]
+    fn memory_payload_becomes_snapshot_without_account_fields() {
+        let raw = r#"{
+            "AccountId":"0123456789abcdef01234567",
+            "MiscItems":[{"ItemType":"/Lotus/Types/Items/MiscItems/Forma","ItemCount":3}],
+            "Recipes":[{"Recipe":"/Lotus/Types/Recipes/Weapons/TestBlueprint","ItemCount":1}]
+        }"#;
+        let items = normalize(raw).unwrap();
+        assert_eq!(items.as_array().unwrap().len(), 2);
+        assert_eq!(items[0]["category"], "misc");
+        assert_eq!(items[0]["count"], 3);
+        assert_eq!(items[1]["category"], "recipes");
+        assert!(!items.to_string().contains("0123456789abcdef01234567"));
     }
 }

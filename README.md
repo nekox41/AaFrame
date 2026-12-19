@@ -109,6 +109,7 @@ Warframe-PPOCR 基于 PP-OCRv6 tiny 针对 Warframe 简体中文界面进行微�
 
 - [Warframe-PPOCR](https://github.com/nekox41/Warframe-PPOCR) — Warframe 专用轻量 OCR 模型。
 - [Warframe.market](https://warframe.market/) — 游戏物品市场与成交统计数据来源。
+- [warframe-api-helper](https://github.com/hex-call/warframe-api-helper) — 库存同步的内存会话扫描与官方接口拉取参考实现。
 
 ## 声明
 

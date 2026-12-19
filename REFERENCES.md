@@ -20,6 +20,7 @@
 - AlecaFrame 3.0.7 用于核对原版用户流程、窗口和接口，见 [兼容清单](COMPATIBILITY.md)。
 - [Warframe 官方世界状态](https://api.warframe.com/cdn/worldState.php) 提供实际生效的赏金与每周回廊数据。
 - NoneBot 插件用于交叉验证解析、中文显示及异常处理。引用其源码时保留对应 MIT 许可与版权声明。
+- [hex-call/warframe-api-helper](https://github.com/hex-call/warframe-api-helper)（`senpai` 分支，核对提交 `2bef4d3`）用于库存内存同步：只读定位 `Warframe.x64.exe` 中的当前会话凭据并请求官方 `inventory.php`。本项目在 Rust 中实现扫描与拉取，不打包其 C++/Soup 构建产物，并补充直接 `?accountId=...&nonce=...` 查询串的兼容扫描；会话凭据按游戏进程生命周期缓存且不落盘。
 
 ## WFHelper 桌面客户端
 

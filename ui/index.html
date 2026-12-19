@@ -12,15 +12,16 @@
  <div class="activityHead"><div><small>INVENTORY</small><h2 id="syncTitle">库存同步</h2></div><button data-close-stock aria-label="关闭">×</button></div>
  <div class="syncBody">
  <div class="bar"><strong id="stockSummary"></strong><button id="viewStock" class="link">查看库存 →</button></div>
- <div class="tabs"><button data-stock-mode="auto">自动同步</button><button data-stock-mode="manual">选择文件</button></div>
- <div class="syncWarning"><strong>库存同步风险提示</strong><p>库存文件可能包含账号信息。请仅使用自己信任的导出文件，勿分享原始文件。同步将替换本机库存快照，请确认文件属于当前账号。</p><p>第三方工具读取游戏内存可能带来账号和隐私风险。本客户端只读取本地 JSON 文件。</p></div>
- <div id="autoSource"><p>启用后每 5 秒检查本机 Inbox、WFHelper 已有导出目录及自定义目录，按修改时间读取最新的 inventory.json。重启后继续生效，可随时停止。</p><code><span id="stockPath"></span>\Inbox</code></div>
+ <div class="tabs"><button data-stock-mode="memory">内存同步</button><button data-stock-mode="auto">自动同步</button><button data-stock-mode="manual">选择文件</button></div>
+ <div class="syncWarning"><strong>库存同步风险提示</strong><p>从游戏内存同步需要读取正在运行的 Warframe.x64.exe 进程内存，以提取当前登录会话的临时凭据并请求官方库存接口；不会读取或保存你的密码，也不会保存会话凭据。此类内存读取可能违反游戏服务条款并导致账号处罚，也可能受游戏更新、权限或反作弊机制影响而失败。</p><p>自动同步和文件导入会读取本机库存 JSON。库存快照可能包含账号与物品信息，请仅同步属于当前账号的可信来源，勿分享原始文件；同步成功后会替换本机库存快照。</p><p>请自行评估并承担风险。每次同步前都必须重新完整阅读以上说明，满 3 秒后勾选同意才可继续。</p></div>
+ <div id="memorySource"><p>读取当前登录的 Warframe.x64.exe 会话信息（集成 warframe-api-helper 的内存扫描思路），直接请求官方库存接口；本机只保留整理后的物品快照。请先启动游戏并登录要同步的账号。</p><p>扫描期间请勿关闭游戏；首次读取后会在本次游戏进程生命周期内缓存会话凭据，游戏退出后自动失效。</p></div>
+ <div id="autoSource"><p>启用后每 5 秒检查本机 Inbox、WFHelper 已有导出目录及自定义目录，按修改时间读取最新的 inventory.json。可随时停止，每次重新打开本窗口都需重新阅读风险说明并同意。</p><code><span id="stockPath"></span>\Inbox</code></div>
  <div id="manualSource"><p>手动导入后停止监看其他来源，避免覆盖所选库存。</p><button id="chooseStock">选择库存 JSON</button><input type="file" accept=".json,application/json" id="jsonFile" hidden></div>
- <label id="stockConsent"><input type="checkbox" id="riskAccepted">我已了解风险并确认库存来源</label><p id="stockNote" role="status"></p><div class="bar"><span class="source">仅本地保存 · 不上传库存</span><button id="scanStock" class="pink">立即检查</button></div>
+ <label id="stockConsent"><input type="checkbox" id="riskAccepted" disabled><span id="consentText">请先完整阅读风险说明（3 秒后可同意）</span></label><p id="stockNote" role="status"></p><div class="bar"><span class="source">仅本地保存 · 不上传库存</span><button id="scanStock" class="pink">从游戏内存同步</button></div>
  </div>
 </dialog>
 <dialog id="activityDialog" aria-labelledby="activityTitle">
  <div class="activityHead"><div><div id="activityCategory"></div><h2 id="activityTitle"></h2></div>
  <button type="button" data-close aria-label="关闭详情" title="关闭 (Esc)" autofocus>×</button></div>
  <div id="activityBody"></div>
-</dialog><dialog id="detail"></dialog><script src="app.js"></script><link rel="stylesheet" href="world.css"><script src="jobs.js"></script><script src="rotation-data.js"></script><script src="drop-data.js"></script><script src="activities.js"></script><script src="world.js"></script><script src="inventory.js"></script><link rel="stylesheet" href="arbitration.css"><script src="arb-data.js"></script><script src="arbitration.js"></script><script src="desk.js"></script><script src="model.js"></script></body></html>
+</dialog><dialog id="detail"></dialog><script src="app.js"></script><link rel="stylesheet" href="world.css"><script src="jobs.js"></script><script src="rotation-data.js"></script><script src="drop-data.js"></script><script src="activities.js"></script><script src="world.js"></script><script src="stock-consent.js"></script><script src="inventory.js"></script><link rel="stylesheet" href="arbitration.css"><script src="arb-data.js"></script><script src="arbitration.js"></script><script src="desk.js"></script><script src="model.js"></script></body></html>

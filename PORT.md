@@ -22,14 +22,15 @@
 - 周常记录以 UTC 周一为界，仅存于当前设备。每日任务、每周兑换留作占位。保存打卡图片导出当前页的 PNG。
 - 三帐篷、扎里曼与 1999 采用官方 Seed 和参考插件的任务配置推算。静态数据来自 nonebot-plugin-aawarframe 的 e3eb219，许可见 ui/AAW-LICENSE.txt 与 ui/BROWSE-LICENSE.txt。上游任务表调整后需重新核对。
 - Tau 熔城的刷新时间取自 TauFornaxSyndicate，枢纽任务范围见 [更新 45](https://www.warframe.com/en/patch-notes/psn/45-0-0)。没有对应配置时不推测动态目标和等级。
-- 运行 node --test activities.test.cjs world.test.cjs bridge.test.cjs 验证逻辑。WORLD_FIXTURE 可指向官方原始快照，CHALLENGE_REFERENCE 可指向插件 tests/fixtures/challenge-bounties-reference.json。
+- 运行 node --test activities.test.cjs world.test.cjs bridge.test.cjs stock-consent.test.cjs inventory.test.cjs 验证逻辑。WORLD_FIXTURE 可指向官方原始快照，CHALLENGE_REFERENCE 可指向插件 tests/fixtures/challenge-bounties-reference.json。
 
 ## 库存同步
 
 点击侧栏「库存」选择数据来源。未同步时库存、铸造、精通、资源、遗物规划、紫卡管理和配装入口只显示同步引导。同步后这些页面提供按类别筛选的库存记录，配方、精通计算和配装编辑仍需单独开发。
 
+- 内存同步（默认模式）集成 [hex-call/warframe-api-helper](https://github.com/hex-call/warframe-api-helper) 的会话扫描思路：在 Windows 上只读扫描 `Warframe.x64.exe` 的内存，兼容 `?accountId=...&nonce=...` 直接查询串以及上游 `"Nonce":` / `"id":"` JSON 布局，提取当前登录会话后请求 `api.warframe.com` / `mobile.warframe.com` 的 `inventory.php`。会话凭据仅缓存在当前游戏进程生命周期内，不写入磁盘；整理后只保存物品快照。需要游戏已登录，游戏更新、权限不足或反作弊限制可能导致失败。
 - 自动模式默认检查 %APPDATA%\wfhelper\api-helper\inventory.json 与 %LOCALAPPDATA%\AaWarframe\Inbox\inventory.json，优先选择修改时间较新的快照。可用 AA_INVENTORY_DIR 增加目录。
-- 首次启用自动同步或手动导入前需确认来源风险。自动同步可随时停止，切换至手动导入会暂停自动同步。仅读取本地 JSON，不访问游戏进程。
+- 每次打开库存同步、切换数据来源或重新同步前，都必须重新完整阅读风险说明至少 3 秒，之后才能勾选同意并执行同步。自动同步可随时停止；切换数据来源会暂停自动同步。自动模式与手动模式仅读取本地 JSON，内存模式才会访问游戏进程。
 - 手动选择已有 JSON 后停止自动接收文件。支持带有 MiscItems、Recipes、Suits 等数组的库存或 aa-items-v1。仅导出已识别的物品和数量，不能代替完整账号备份。
 - %LOCALAPPDATA%\AaWarframe\inventory.json 是本工具整理后的本地快照。已同步表示存在有效快照，不表示游戏在线。更换账号时需确认来源与更新时间。
 

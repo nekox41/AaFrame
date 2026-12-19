@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod game_memory;
 mod inventory;
 use serde_json::{json, Value};
 use std::{
