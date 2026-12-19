@@ -1,0 +1,32 @@
+{
+  "productName": "Aa Warframe",
+  "version": "0.1.0",
+  "identifier": "com.nekox41.aa",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Aa · Warframe",
+        "width": 1280, "minWidth": 850, "minHeight": 590,
+        "height": 840
+      },
+      {
+        "decorations": false,
+        "width": 720,
+        "height": 100,
+        "focusable": false,
+        "skipTaskbar": true,
+        "alwaysOnTop": true,
+        "focus": false,
+        "visible": false,
+        "label": "rewards",
+        "url": "overlay.html",
+        "center": true
+      }
+    ]
+  }
+}
+

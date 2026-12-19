@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8">
+<script src="theme.js"></script><link rel="stylesheet" href="theme.css"><style>body{margin:0;background:var(--surface);color:var(--text);display:flex;font:17px "Microsoft Yahei"}div{flex:1;padding:16px;text-align:center;border-top:3px solid var(--rose)}</style>
+<body><script>
+window.__TAURI__.event.listen('cards',({payload})=>{
+ document.body.replaceChildren(...payload.map(name=>{
+ const el=document.createElement('div')
+ el.textContent=name
+ return el
+ }))
+})
+</script>

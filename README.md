@@ -3,13 +3,13 @@
     <td width="42%" align="center" valign="middle">
       <img src="assets/logo.png" alt="Aa's Warframe Tools project logo" width="140">
       <h1>Aa's Warframe Tools</h1>
-      <p><b>让 Warframe 奖励识别更快、更准，也更直观。</b></p>
-      <p>面向 Warframe 的本地优先辅助工具，<br>首个重点是<b>虚空裂缝遗物奖励识别与市场数据展示</b>。</p>
+      <p><b>覆盖 AlecaFrame 全部功能的本地优先 Warframe 助手。</b></p>
+      <p>基于 Rust + Tauri 开发，当前处于早期原型阶段。<br><a href="ROADMAP.md">全功能路线</a> · <a href="COMPATIBILITY.md">接口清单</a> · <a href="PORT.md">运行说明</a></p>
       <p>
         <a href="https://github.com/nekox41/Aa-s-Warframe-Tools"><img alt="Stars" src="https://img.shields.io/github/stars/nekox41/Aa-s-Warframe-Tools?style=flat-square&color=e7a3c3"></a>
         <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/nekox41/Aa-s-Warframe-Tools?style=flat-square&color=91a9cf"></a>
         <br>
-        <img alt="Status" src="https://img.shields.io/badge/status-planning-c5a4dc?style=flat-square">
+        <img alt="Status" src="https://img.shields.io/badge/status-prototype-c5a4dc?style=flat-square">
         <a href="https://github.com/nekox41/Warframe-PPOCR"><img alt="OCR" src="https://img.shields.io/badge/OCR-Warframe--PPOCR-8fa9d7?style=flat-square"></a>
       </p>
       <p>
@@ -39,7 +39,7 @@
 
 项目采用**本地优先**的设计：日志解析、奖励候选池、OCR 和缓存都在用户设备上完成；市场数据直接从 Warframe.market 获取，不依赖第三方价格聚合服务器。
 
-> **当前状态：规划阶段。** 本仓库目前记录产品目标与实现路线，以上能力均为待实现内容，不代表已有可用版本。
+> **当前状态为实验原型。** 下文描述遗物模块的专项设计，完整产品范围见 [产品路线](ROADMAP.md)。
 
 ## 工作流程
 
@@ -103,7 +103,7 @@ Warframe-PPOCR 基于 PP-OCRv6 tiny 针对 Warframe 简体中文界面进行微�
 
 ## 项目进度
 
-项目目前处于早期规划阶段，暂未开始本体功能开发。具体阶段、验收目标和待验证事项见 [**Todo.md**](Todo.md)。
+当前已能启动 Rust + Tauri 原型。详见 [运行说明](PORT.md) 和 [遗物模块任务](Todo.md)。
 
 ## 相关项目
 

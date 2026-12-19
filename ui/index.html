@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="theme.js"></script><link rel="stylesheet" href="theme.css"><title>Aa · Warframe</title><link rel="stylesheet" href="style.css">
+<body><aside><div class="brand"><img src="logo.png"><div>Aa’s <em>Tools</em><small>WARFRAME</small></div></div><nav id="nav"></nav><button id="modelStatus" aria-haspopup="dialog"><i></i>模型 <b>检测中</b></button><button id="stockStatus" aria-haspopup="dialog">库存 未同步</button><footer id="foot"></footer></aside>
+<main><header><strong id="title"></strong><input id="search" placeholder="搜索功能或物品…" type="search"><kbd>Ctrl K</kbd><span id="clock"></span><button id="theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M21 14A9 9 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z"/></svg></button><button id="prefs" aria-label="设置"></button></header>
+<div id="results" hidden></div><div id="page"></div>
+<section id="ocr" hidden><h1>截图识别</h1><article><label><input type="checkbox" id="auto"> 收到奖励日志后自动截取前台游戏窗口</label>
+<div class="row"><select id="mode"><option value="reward">遗物奖励</option><option value="refinement">遗物精炼</option><option value="riven">紫卡</option></select><input id="file" placeholder="粘贴截图路径，留空则 3 秒后截取游戏"><button class="pink" id="run">开始识别</button></div><p id="info">支持 PNG 和 JPEG，使用本地 OCR 模型。</p><div id="cards"></div></article></section></main>
+<dialog id="modelDialog" aria-labelledby="modelTitle">
+<div class="activityHead"><div><small>OCR</small><h2 id="modelTitle">本地识别模型</h2></div><button id="modelClose" aria-label="关闭">×</button></div>
+<div class="syncBody"><strong id="modelName"></strong><p id="modelInfo"></p>
+<div class="row"><button id="modelRetry">重新加载</button><button class="pink" id="modelOpen">截图识别 →</button></div></div></dialog>
+<dialog id="stockDialog" aria-labelledby="syncTitle">
+ <div class="activityHead"><div><small>INVENTORY</small><h2 id="syncTitle">库存同步</h2></div><button data-close-stock aria-label="关闭">×</button></div>
+ <div class="syncBody">
+ <div class="bar"><strong id="stockSummary"></strong><button id="viewStock" class="link">查看库存 →</button></div>
+ <div class="tabs"><button data-stock-mode="auto">自动同步</button><button data-stock-mode="manual">选择文件</button></div>
+ <div class="syncWarning"><strong>库存同步风险提示</strong><p>库存文件可能包含账号信息。请仅使用自己信任的导出文件，勿分享原始文件。同步将替换本机库存快照，请确认文件属于当前账号。</p><p>第三方工具读取游戏内存可能带来账号和隐私风险。本客户端只读取本地 JSON 文件。</p></div>
+ <div id="autoSource"><p>启用后每 5 秒检查本机 Inbox、WFHelper 已有导出目录及自定义目录，按修改时间读取最新的 inventory.json。重启后继续生效，可随时停止。</p><code><span id="stockPath"></span>\Inbox</code></div>
+ <div id="manualSource"><p>手动导入后停止监看其他来源，避免覆盖所选库存。</p><button id="chooseStock">选择库存 JSON</button><input type="file" accept=".json,application/json" id="jsonFile" hidden></div>
+ <label id="stockConsent"><input type="checkbox" id="riskAccepted">我已了解风险并确认库存来源</label><p id="stockNote" role="status"></p><div class="bar"><span class="source">仅本地保存 · 不上传库存</span><button id="scanStock" class="pink">立即检查</button></div>
+ </div>
+</dialog>
+<dialog id="activityDialog" aria-labelledby="activityTitle">
+ <div class="activityHead"><div><div id="activityCategory"></div><h2 id="activityTitle"></h2></div>
+ <button type="button" data-close aria-label="关闭详情" title="关闭 (Esc)" autofocus>×</button></div>
+ <div id="activityBody"></div>
+</dialog><dialog id="detail"></dialog><script src="app.js"></script><link rel="stylesheet" href="world.css"><script src="jobs.js"></script><script src="rotation-data.js"></script><script src="drop-data.js"></script><script src="activities.js"></script><script src="world.js"></script><script src="inventory.js"></script><link rel="stylesheet" href="arbitration.css"><script src="arb-data.js"></script><script src="arbitration.js"></script><script src="desk.js"></script><script src="model.js"></script></body></html>
