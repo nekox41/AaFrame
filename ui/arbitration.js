@@ -24,7 +24,7 @@ function parseArbitrations(text){
  }
  return {start,ids,slots}
 }
-const arb={data:{...arbData,ids:arbIds},busy:false,source:'内置排期',updated:0,attempt:0,failed:false,span:'24',date:'',q:'',type:'',grade:'',faction:''}
+const arb={page:1,size:10,data:{...arbData,ids:arbIds},busy:false,source:'内置排期',updated:0,attempt:0,failed:false,span:'24',date:'',q:'',type:'',grade:'',faction:''}
 function arbEntry(time,data=arb.data){
  const start=arbHour(time),id=data.ids[data.slots[(start-data.start)/HOUR_MS]]
  if(!id)return null
@@ -71,10 +71,9 @@ async function refreshArbitrations(){
 }
 function updateArbSource(){
  if(!$('arbBoard'))return
- $('arbRankSource').textContent=arbRankSource
+ $('arbRefresh').title=arb.failed?'排期更新失败':arbRankSource
  $('arbRefresh').disabled=arb.busy
  $('arbRefresh').textContent=arb.busy?'更新中…':'↻ 更新数据'
- $('arbSource').textContent=(arb.failed?'更新失败，使用':'')+arb.source+(arb.updated?' · '+new Date(arb.updated).toLocaleString('zh-CN',{hour12:false}):'')
 }
 function arbRange(now){
  if(arb.span!=='date')return [arbHour(now),arbHour(now)+Number(arb.span)*HOUR_MS]
@@ -109,7 +108,13 @@ function drawArbList(){
   rows.push(`<tr class="${active?'arbActive':''}"><td><strong>${safe(r.type)}</strong></td><td>${arbDate(t).slice(5).replace('-','/')}　${arbClock(t)} ${active?'<em>当前</em>':''}</td><td>${arbBadge(r.grade)}</td><td class="rate">${arbRate(r)}</td><td>${safe(r.faction)}</td><td class="place">${safe(r.planet)} · ${safe(r.name)}</td></tr>`)
  }
  $('arbCount').textContent=rows.length+' 场'
- $('arbRows').innerHTML=rows.join('')||'<tr><td colspan="6">'+(available?'没有符合条件的仲裁，请调整筛选。':'此日期暂无排期，请更新或切换日期。')+'</td></tr>'
+ const pages=Math.max(1,Math.ceil(rows.length/arb.size))
+ arb.page=Math.max(1,Math.min(arb.page,pages))
+ $('arbPager').hidden=rows.length<=5
+ $('arbPrev').disabled=arb.page===1
+ $('arbNext').disabled=arb.page===pages
+ $('arbPage').textContent=arb.page+' / '+pages
+ $('arbRows').innerHTML=rows.slice((arb.page-1)*arb.size,arb.page*arb.size).join('')||'<tr><td colspan="6">'+(available?'没有符合条件的仲裁，请调整筛选。':'此日期暂无排期，请更新或切换日期。')+'</td></tr>'
 }
 function drawArbitrations(){
  const now=Date.now()
@@ -123,17 +128,29 @@ function showArbitration(){
  const options=(label,list)=>'<option value="">全部'+label+'</option>'+[...new Set(list)].map(x=>'<option>'+safe(x)+'</option>').join('')
  const nodes=Object.values(arbData.nodes)
  $('page').innerHTML=`<div id="arbBoard">
- <div class="bar worldHead"><h2>仲裁查询</h2><span class="source" id="arbSource"></span><button id="arbRefresh">更新排期</button></div>
+ <div class="bar worldHead"><h2>仲裁查询</h2><button id="arbRefresh">更新排期</button></div>
  <div id="arbCards"></div>
  <article><div class="bar"><h2>仲裁排期</h2><span class="tag" id="arbCount"></span></div>
- <div class="row arbRange"><button data-span="24">未来 24 小时</button><button data-span="168">未来 7 天</button><input aria-label="指定日期" type="date" id="arbDate"></div>
+ <div class="row arbRange"><button data-span="24">未来 24 小时</button><button data-span="168">未来 7 天</button><div class="arbPicker"><button id="arbChoose"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg><span id="arbDay"></span></button><input aria-label="指定日期" type="date" id="arbDate" tabindex="-1"></div></div>
  <div class="row arbFilters"><input id="arbQuery" type="search" placeholder="搜索任务、星球或节点" aria-label="搜索仲裁">
  <select id="arbType" aria-label="任务类型">${options('任务',nodes.map(n=>n[2]))}</select>
  <select id="arbFaction" aria-label="敌对阵营">${options('阵营',nodes.map(n=>n[3]))}</select>
  <select id="arbGrade" aria-label="评级">${options('评级',arbGrades)}</select><button id="arbReset" class="link">重置</button></div>
- <p class="source">本机时间 · browse.wf 社区预测 · arbi.wf.wiki 总览 · 各节点历史最佳成绩及评级，生息按每小时折算（<span id="arbRankSource"></span>）</p>
- <div class="arbTable"><table><thead><tr><th>任务类型</th><th>开始时间</th><th>评级</th><th>最佳生息/h</th><th>阵营</th><th>星球 · 节点</th></tr></thead><tbody id="arbRows"></tbody></table></div></article></div>`
+ <div class="arbTable"><table><thead><tr><th>任务类型</th><th>开始时间</th><th>评级</th><th>最佳生息/h</th><th>阵营</th><th>星球 · 节点</th></tr></thead><tbody id="arbRows"></tbody></table></div><div id="arbPager"><select id="arbSize" aria-label="每页场次"><option value="5">5 场 / 页</option><option value="10">10 场 / 页</option><option value="20">20 场 / 页</option></select><button id="arbPrev">上一页</button><span id="arbPage"></span><button id="arbNext">下一页</button></div></article></div>`
+ $('arbChoose').onclick=()=>$('arbDate').showPicker()
+ $('arbSize').value=arb.size
+ $('arbSize').onchange=e=>{arb.size=Number(e.target.value);arb.page=1;drawArbList()}
+ function turn(delta){
+  arb.page+=delta
+  drawArbList()
+  $('arbCount').closest('article').scrollIntoView({block:'start'})
+ }
+ $('arbPrev').onclick=()=>turn(-1)
+ $('arbNext').onclick=()=>turn(1)
  const range=()=>{
+  arb.page=1
+  $('arbChoose').setAttribute('aria-pressed',arb.span==='date')
+  $('arbDay').textContent=arb.span==='date'?arb.date.replaceAll('-',' / '):'选择日期'
   document.querySelectorAll('#arbBoard [data-span]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.span===arb.span))
   $('arbDate').value=arb.span==='date'?arb.date:''
  }
@@ -141,7 +158,7 @@ function showArbitration(){
  $('arbDate').onchange=e=>{arb.date=e.target.value;arb.span=arb.date?'date':'24';range();drawArbList()}
  for(const [id,key] of Object.entries({arbQuery:'q',arbType:'type',arbFaction:'faction',arbGrade:'grade'})){
   $(id).value=arb[key]
-  $(id).oninput=e=>{arb[key]=e.target.value;drawArbList()}
+  $(id).oninput=e=>{arb[key]=e.target.value;arb.page=1;drawArbList()}
  }
  $('arbReset').onclick=()=>{Object.assign(arb,{span:'24',q:'',type:'',grade:'',faction:''});showArbitration()}
  $('arbRefresh').onclick=refreshArbitrations

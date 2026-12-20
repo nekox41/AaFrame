@@ -26,3 +26,9 @@
 .arbTable strong{font-size:15px}
 .arbRank{width:auto;min-width:28px;padding:0 5px}
 .arbTable th:last-child,.arbTable td:last-child{text-align:left}
+
+.arbPicker{position:relative}
+#arbBoard .arbPicker #arbDate{position:absolute;bottom:0;left:0;opacity:0;pointer-events:none;width:100%;min-width:0;height:100%}
+#arbChoose{justify-content:center;min-width:134px;font-variant-numeric:tabular-nums}
+#arbBoard .arbRange{flex-wrap:wrap}
+#arbBoard article,#rounds article{scroll-margin-top:78px}

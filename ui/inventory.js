@@ -1,5 +1,5 @@
 const stockGate=StockConsent.createReadGate({duration:3000})
-const inventoryTabs=new Set([1,2,3,4,5,8,9])
+const inventoryTabs=new Set([1,2,3,4,5,8,9,12,10])
 const stockModes=new Set(['memory','auto','manual'])
 const stock={snapshot:null,mode:stockModes.has(localStorage.inventoryMode)?localStorage.inventoryMode:'memory',enabled:false,busy:false,status:{},last:0,message:'请阅读风险说明，满 3 秒后勾选同意再同步。'}
 const categories={allParts:'部件',relics:'遗物',mods:'MOD',arcanes:'赋能',misc:'资源与杂项',recipes:'蓝图',frames:'战甲',weapons:'武器',companions:'同伴',gear:'消耗品',cosmetics:'外观',rivens:'紫卡',crafting:'制作中'}
@@ -21,7 +21,7 @@ function resetConsent(message){
 function updateStock(){
  const ready=!!stock.snapshot
  $('stockStatus').classList.toggle('synced',ready)
- $('stockStatus').innerHTML='<i></i>库存 <b>'+(ready?'已同步':'未同步')+'</b>'
+ $('stockStatus').innerHTML='<i></i>内存 <b>'+(ready?'已同步':'未同步')+'</b>'
  $('stockStatus').title=stockLabel()
  document.querySelectorAll('#nav [data-go]').forEach(b=>{
   b.classList.toggle('locked',locked(b.dataset.go))
@@ -106,7 +106,17 @@ async function syncAfterConsent(action){
 }
 function acceptStock(doc){
  if(!Array.isArray(doc?.items)||!doc.items.length||!Number.isFinite(doc.updated))throw Error('无有效库存')
+ const mastery=doc.items.find(x=>x.category==="mastery")
+ if(mastery)doc={...doc,mastery,items:doc.items.filter(x=>x.category!=="mastery")}
+ const profile=doc.items.find(x=>x.category==='profile')
+ if(profile)doc={...doc,profile,items:doc.items.filter(x=>x.category!=='profile')}
+ const button=$('profileBtn')
+ if(button){
+  button.textContent=profile?.displayName||'个人资料'
+  button.title=button.textContent
+ }
  stock.snapshot=doc
+ setGuideSnapshot(doc)
  stock.last=doc.updated
  stock.message='库存已同步，数据保存在本机。'
  if(inventoryTabs.has(current))renderInventory(current)
@@ -115,6 +125,10 @@ function acceptStock(doc){
 function renderInventory(i){
  const doc=stock.snapshot
  if(!doc)return openStock()
+ if(+i===1||+i===2)return stockGrid.show(doc,+i===2)
+ if(+i===4||+i===12)return planner.render(doc,+i===12)
+ if(+i===10)return renderProfile(doc)
+ if(+i===3)return renderMastery(doc)
  const items=doc.items.filter(x=>!inventoryFilters[i]||inventoryFilters[i].includes(x.category))
  const q=$('stockQuery')?.value||''
  $('page').innerHTML=`<article><div class="bar"><h2>${names[i]}</h2><button id="stockManage">管理同步</button></div><p id="asOf"></p>

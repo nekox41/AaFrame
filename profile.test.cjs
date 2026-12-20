@@ -1,0 +1,10 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+const stats=require('./ui/profile')
+test('usage is relative to the equipment category and enemy counters are sorted',()=>{
+ const gear=['a','b','c'].map(id=>({id,group:id==='c'?'战甲':'近战'}))
+ const {usage,kills}=stats({Weapons:[{type:'a',equipTime:1},{type:'b',equipTime:3},{type:'c',equipTime:10}],Enemies:[{type:'x',kills:0},{type:'y',kills:13}]},gear,{y:'测试'})
+ assert.deepEqual(usage.map(x=>x.percent),[100,75,25])
+ assert.equal(kills[0].label,'测试')
+ assert.equal(kills[1].kills,0)
+ assert.deepEqual(stats(null,gear,{}),{usage:[],kills:[]})
+})

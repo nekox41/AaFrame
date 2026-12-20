@@ -1,7 +1,7 @@
 const {spawn}=require('node:child_process'),path=require('node:path')
 const root=process.env.AA_OCR_ROOT||'D:/Codes/AlecaFrame_ZH'
 const image=path.resolve(process.argv[2])
-const child=spawn(process.execPath,['alecaframe-relic-ocr-server.js','alecaframe-zh-cn-items.js','Invoke-AlecaFrame-RelicChineseOcr.ps1',path.resolve('target/ocr-test'),'Capture-AlecaFrame-WarframeScreen.ps1','.tools/python313-portable/python.exe','ocr/worker.py','49872',String(process.pid)],{cwd:root,stdio:'inherit'})
+const child=spawn(process.execPath,['aa-ocr-server.js','alecaframe-zh-cn-items.js','Invoke-AlecaFrame-RelicChineseOcr.ps1',path.resolve('target/ocr-test'),'Capture-AlecaFrame-WarframeScreen.ps1','.tools/python313-portable/python.exe','ocr/aa_worker.py','49872',String(process.pid)],{cwd:root,stdio:'inherit'})
 setTimeout(async()=>{
  try{
  if(child.exitCode!==null)throw Error('worker exited')

@@ -11,3 +11,4 @@ foreach($name in 'ocr','.tools/python313-portable'){
  if($LASTEXITCODE -ge 8){throw "OCR copy failed $name"}
 }
 Copy-Item -LiteralPath (Get-Command node.exe).Source -Destination "$out/node.exe" -Force
+& "$PSScriptRoot/setup-grid.ps1" $out

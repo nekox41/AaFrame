@@ -1,0 +1,26 @@
+#profileBtn{display:block;max-width:clamp(90px,12vw,180px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:7px 13px;background:var(--active);color:var(--rose);border-radius:18px;font-weight:600}
+#stockStatus{margin-bottom:16px}
+.profile,.pfWallet,.pfBody{display:grid;gap:15px;font-variant-numeric:tabular-nums}
+.profile article{margin:0;min-width:0}
+.profile small,.profile p{font-size:12px;letter-spacing:0;color:var(--muted)}
+.profile .pfHero{display:flex;align-items:center;flex-wrap:wrap;gap:18px;background:linear-gradient(115deg,var(--heroLeft),var(--heroTint),var(--control))}
+.pfHero h2{font-size:23px;margin:0;overflow-wrap:anywhere}
+.pfRank{display:grid;place-items:center;border:1px solid var(--heroBorder);background:var(--active);color:var(--rose);border-radius:20px;width:74px;padding:6px}
+.pfRank b{font-size:28px}
+.pfProgress{margin-left:auto;flex-direction:column;align-items:stretch;min-width:190px;border:0;background:none}
+.profile progress{display:block;width:100%;height:7px;accent-color:var(--rose)}
+.pfWallet{grid-template-columns:repeat(4,1fr)}
+.pfWallet span{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}
+.pfWallet img,.pfWallet svg{width:22px;height:22px;object-fit:contain;color:var(--rose)}
+.pfWallet b{display:block;margin-top:9px;font-size:clamp(17px,1.7vw,25px)}
+.pfBody{grid-template-columns:1.45fr 1fr}
+.pfBody select{max-width:145px}
+#pfGear,#pfKills{overflow:auto;max-height:390px;margin-top:12px}
+.pfCard,#pfKills>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.pfCard{background:var(--control);border-radius:12px;margin-bottom:9px}
+.pfCard .stockArt{width:64px;height:60px}
+.pfCard>div:nth-child(2){flex:1}
+.pfCard progress{margin-top:6px}
+.pfCard strong,.pfBody .bar b{color:var(--rose)}
+#pfSearch{width:100%;margin-top:10px}
+@media(max-width:1050px){.pfBody{grid-template-columns:1fr}.pfWallet{grid-template-columns:repeat(2,1fr)}header #search{width:180px}}

@@ -1,0 +1,45 @@
+#planMenu{position:fixed;z-index:1000;padding:5px;background:var(--popup);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 26px #19122f22}
+#planMenu svg{width:18px;height:18px}
+#planMenu button{border:0;background:transparent}
+#planMenu button:hover{background:var(--active);color:var(--rose)}
+#nav [data-go="4"]::after{content:'›';margin-left:auto;font-size:18px}
+.planLinks,#planTargets,.planPager{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.planPager{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums}
+.planPager button,#planTargets button{padding:7px 10px;font-size:13px}
+.planPager button:disabled{opacity:.45;cursor:default}
+#planTargets{margin:14px 0}
+#planTargets [data-remove]{background:var(--active);color:var(--rose);border-radius:20px}
+#stockGrid .needMore{color:var(--rose);font-weight:600}
+.stockTile,.mastery .mrItem{position:relative}
+.planAdd,.noRecipe,.mastery .mrItem button{position:absolute;right:6px;top:6px;z-index:1}
+.planAdd,.mastery .mrItem button{width:29px;height:29px;justify-content:center;border-radius:50%;padding:0;font-size:18px}
+.noRecipe{font-size:10px;color:var(--muted)}
+#mrRows{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:12px}
+#mrRows .mrItem{display:flex;flex-direction:column;align-items:stretch;justify-content:start;background:color-mix(in srgb,var(--control) 78%,transparent);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center;gap:5px;min-width:0}
+#mrRows .mrItem:hover,#mrRows .mrItem:focus-within{border-color:var(--rose);background:var(--active)}
+#mrRows .stockArt{height:51px}
+#mrRows .mrValue{display:flex;align-items:center;justify-content:space-between;flex-direction:row-reverse;border-top:1px solid var(--line);padding-top:4px}
+.mrLevel{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-top:auto}
+.mrLevel progress{width:0;flex:1;height:7px;accent-color:var(--rose)}
+#mrRows .mrParts{max-height:94px;overflow:auto;text-align:left}
+#mrRows .mrParts span{width:100%;overflow-wrap:anywhere}
+.mrTools #mrQuery,.stockTools #matQuery{max-width:265px;min-width:125px;flex:1}
+.mrTiles strong{color:var(--rose)}
+.mrTiles>div{border-left:2px solid var(--line);padding-left:9px}
+#mrFamilies>div{border:1px solid var(--line)}
+.mrHero .mrTrack{margin:12px 0 8px}
+.craftLayout{display:grid;grid-template-columns:clamp(150px,16vw,220px) minmax(0,1fr);gap:14px;align-items:start}
+.craftLayout #stockGrid{min-width:0;align-content:start}
+.craftLayout #planTargets{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:7px;margin:0;padding:8px;border-radius:14px;background:color-mix(in srgb,var(--control) 72%,transparent);border:1px solid var(--line)}
+#planTargets button{background:transparent;border-color:transparent;gap:6px;min-width:0}
+#planTargets button:hover{background:var(--hover)}
+#planTargets>button{justify-content:space-between;flex:none}
+#planTargets [data-go]{justify-content:center;color:var(--rose);border:1px dashed var(--border)}
+.targetScroll{flex:1;overflow:auto;min-height:0}
+.targetRow{display:flex;align-items:center;margin-bottom:4px}
+#planTargets .targetRow [data-target]{flex:1;padding:7px 4px;text-align:left}
+.targetRow span{overflow-wrap:anywhere}
+#planTargets .stockArt{width:32px;height:32px;flex:none}
+#planTargets svg{width:20px;height:20px}
+#planTargets [data-remove]{padding:5px;color:var(--muted);font-size:17px;flex:none}
+#planTargets [data-remove]:hover{color:var(--rose);background:var(--active)}

@@ -1,11 +1,76 @@
-<!doctype html><meta charset="utf-8">
-<script src="theme.js"></script><link rel="stylesheet" href="theme.css"><style>body{margin:0;background:var(--surface);color:var(--text);display:flex;font:17px "Microsoft Yahei"}div{flex:1;padding:16px;text-align:center;border-top:3px solid var(--rose)}</style>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<script src="theme.js"></script><link rel="stylesheet" href="theme.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+body{display:flex;gap:8px;padding:5px;color:var(--text);font:14px "Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+section{--tone:var(--rose);flex:1;min-width:0;container-type:inline-size;display:flex;flex-direction:column;justify-content:space-between;padding:10px 14px;border-radius:18px;overflow:hidden;position:relative;border:1px solid color-mix(in srgb,var(--tone) 45%,#ffffff85);background:linear-gradient(125deg,color-mix(in srgb,var(--tone) 14%,transparent),transparent 52%,color-mix(in srgb,var(--rose) 10%,transparent)),color-mix(in srgb,var(--surface) 84%,transparent);backdrop-filter:blur(20px) saturate(140%);box-shadow:inset 0 1px 1px #ffffff50,0 2px 5px #17092030}
+section:before{content:"";position:absolute;top:0;left:16px;width:32%;height:3px;background:var(--tone);border-radius:0 0 4px 4px}
+[data-grade="金"]{--tone:#dfa72f}[data-grade="银"]{--tone:#899ebc}[data-grade="铜"]{--tone:#c67949}[data-grade="Forma"]{--tone:#aa81db}
+strong{font-size:clamp(13px,6.4cqw,18px);line-height:1.24;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.values{display:flex;gap:7px}
+.metric{display:flex;gap:4px;align-items:center;justify-content:center;flex:1;min-width:0;height:41px;border:1px solid var(--line);border-radius:11px;background:color-mix(in srgb,var(--surface) 60%,transparent)}
+.metric img{height:clamp(18px,10cqw,29px);width:clamp(18px,10cqw,29px);object-fit:contain;filter:drop-shadow(0 1px 1px #24112060)}
+.metric b{font-size:clamp(14px,8cqw,22px)}
+.best{color:var(--rose);background:color-mix(in srgb,var(--active) 85%,transparent);border-color:var(--rose)}
+.best:after{content:'最高';font-size:11px;font-weight:700}
+blockquote{margin:0;border-left:3px solid var(--tone);padding-left:8px;font-size:clamp(10px,5cqw,12px);line-height:16px;color:var(--muted);white-space:nowrap}
+.note{font-size:14px;font-weight:600;color:var(--rose)}
+.pick{outline:2px solid var(--rose);outline-offset:-2px}
+@container (max-width:225px){.best:after{content:'★'}.metric{gap:2px}.values{gap:4px}}
+@media(max-height:132px){section{padding:6px 9px}.metric{height:30px}strong{font-size:13px}blockquote{line-height:13px}}
+</style>
 <body><script>
-window.__TAURI__.event.listen('cards',({payload})=>{
- document.body.replaceChildren(...payload.map(name=>{
- const el=document.createElement('div')
- el.textContent=name
+let activeId=0
+function element(tag,text,cls){
+ const el=document.createElement(tag)
+ if(text!=null)el.textContent=text
+ if(cls)el.className=cls
  return el
+}
+function metric(src,unit,value,highest){
+ const box=element('div',null,highest?'metric best':'metric')
+ const icon=element('img')
+ icon.src=src
+ icon.alt=unit
+ box.append(icon,element('b',value??'—'))
+ return box
+}
+function stamp(ms){
+ if(!ms)return '暂无报价'
+ const d=new Date(ms)
+ const two=v=>String(v).padStart(2,'0')
+ return '更新于 '+two(d.getMonth()+1)+'/'+two(d.getDate())+' '+[d.getHours(),d.getMinutes(),d.getSeconds()].map(two).join(':')
+}
+function fill(el,card){
+ el.dataset.grade=card.grade||''
+ el.className=card.highlight?'pick':''
+ const title=element('strong',card.title)
+ if(!card.reward){
+  el.replaceChildren(title,element('div',card.tag,'note'),element('blockquote',card.detail))
+  return
+ }
+ if(card.forma){
+  el.replaceChildren(title,element('div','不可交易','note'),element('blockquote','无市场报价'))
+  return
+ }
+ const values=element('div',null,'values')
+ values.append(metric('Platinum.png','白金',card.plat,card.bestPlat),metric('OrokinDucats.png','杜卡德',card.ducats,card.bestDucats))
+ el.replaceChildren(title,values,element('blockquote',stamp(card.updated)))
+}
+window.__TAURI__.event.listen('cards',({payload})=>{
+ if(payload.id<activeId)return
+ if(payload.refresh){
+  if(payload.id===activeId)payload.labels.forEach((card,i)=>fill(document.body.children[i],card))
+  return
+ }
+ activeId=payload.id
+ applyTheme(localStorage.getItem('aa.theme'))
+ document.body.replaceChildren(...payload.labels.map(card=>{
+  const el=element('section')
+  fill(el,card)
+  return el
  }))
+ requestAnimationFrame(()=>window.__TAURI__.core.invoke('reward_status',{state:'rendered'}))
 })
-</script>
+</script></body></html>

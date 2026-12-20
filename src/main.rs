@@ -12,6 +12,162 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 
+mod capture;
+mod realtime;
+mod selection;
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+fn trace(event: &str) {
+    use std::io::Write;
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let Ok(_guard) = LOCK.lock() else { return };
+    let Some(base) = env::var_os("LOCALAPPDATA") else {
+        return;
+    };
+    let dir = PathBuf::from(base).join("AaWarframe");
+    let _ = fs::create_dir_all(&dir);
+    let path = dir.join("app.log");
+    if path.metadata().is_ok_and(|m| m.len() > 2097152) {
+        let _ = fs::rename(&path, dir.join("app.previous.log"));
+    }
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
+        let ms = now_ms();
+        let s = ms / 1000;
+        let _ = writeln!(
+            file,
+            "{} {:02}:{:02}:{:02}.{:03}Z pid={} {}",
+            ms,
+            s / 3600 % 24,
+            s / 60 % 60,
+            s % 60,
+            ms % 1000,
+            std::process::id(),
+            event
+        );
+    }
+}
+#[tauri::command]
+fn reward_status(state: String) {
+    if state == "enabled" || state == "disabled" {
+        if state == "disabled" {
+            selection::close();
+        }
+        AUTO.store(state == "enabled", std::sync::atomic::Ordering::Relaxed);
+    }
+    if matches!(
+        state.as_str(),
+        "enabled"
+            | "disabled"
+            | "skipped_disabled"
+            | "received"
+            | "duplicate"
+            | "rendered"
+            | "history_failed"
+            | "overlay_failed"
+    ) {
+        trace(&format!("ui {state}"))
+    }
+}
+fn valid_reward(doc: &Value) -> bool {
+    doc["success"] == true
+        && doc["rewardReady"] == true
+        && doc["screenKind"] == "reward"
+        && doc["replacements"].as_array().is_some_and(|a| {
+            (1..=4).contains(&a.len())
+                && a.iter()
+                    .all(|n| n.as_str().is_some_and(|s| !s.trim().is_empty()))
+                && (doc["rewardCardCount"].is_null() || doc["rewardCardCount"] == a.len())
+        })
+}
+#[test]
+fn validate_reward_cards() {
+    let mut r = json!({"success":true,"screenKind":"reward","rewardReady":true,"rewardCardCount":2,"replacements":["A","A"]});
+    assert!(valid_reward(&r));
+    r["rewardCardCount"] = json!(3);
+    assert!(!valid_reward(&r));
+    r["rewardCardCount"] = json!(2);
+    r["rewardReady"] = json!(false);
+    assert!(!valid_reward(&r));
+}
+fn live_frame(kind: &str, trigger: Option<u64>) -> Result<Value, String> {
+    let retry = kind == "reward";
+    let budget = if retry {
+        10000u64.saturating_sub(now_ms().saturating_sub(trigger.unwrap_or_else(now_ms)))
+    } else {
+        20000
+    };
+    let deadline = std::time::Instant::now() + Duration::from_millis(budget);
+    let mut attempt = 0;
+    while std::time::Instant::now() < deadline {
+        attempt += 1;
+        trace(&format!("{} attempt={} capture_begin", kind, attempt));
+        let result = (|| -> Result<Value, String> {
+            let port = ocr_port(false).map_err(|_| "model_unavailable")?;
+            if std::time::Instant::now() >= deadline {
+                return Err("deadline".into());
+            }
+            let shot = capture::capture(deadline)
+                .map_err(|e| format!("capture_error 0x{:08x}", e.code().0))?;
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            if remaining.is_zero() {
+                return Err("deadline".into());
+            }
+            trace(&format!(
+                "capture_ok ocr_begin remaining_ms={}",
+                remaining.as_millis()
+            ));
+            let doc: Value = ureq::post(&format!("http://127.0.0.1:{port}/process-{kind}"))
+                .timeout(if retry {
+                    remaining.min(Duration::from_secs(3))
+                } else {
+                    remaining
+                })
+                .send_json(json!({"path":shot.0}))
+                .map_err(|e| match e {
+                    ureq::Error::Status(code, _) => format!("ocr_http_{code}"),
+                    _ => "ocr_transport_error".into(),
+                })?
+                .into_json()
+                .map_err(|_| "ocr_invalid_json")?;
+            if doc["resourceLimited"] == true {
+                return Err("ocr_resource_limited".into());
+            }
+            if retry && !valid_reward(&doc) {
+                return Err("ocr_no_complete_reward".into());
+            }
+            Ok(doc)
+        })();
+        match result {
+            Ok(doc) if std::time::Instant::now() <= deadline => {
+                trace(&format!(
+                    "ocr_ok cards={}",
+                    doc["replacements"].as_array().map_or(0, Vec::len)
+                ));
+                if retry {
+                    LAST_HIT.store(now_ms(), std::sync::atomic::Ordering::Relaxed);
+                }
+                return Ok(doc);
+            }
+            Ok(_) => break,
+            Err(reason) => {
+                trace(&reason);
+                if !retry {
+                    return Err(format!("游戏窗口识别失败 · {reason}"));
+                }
+            }
+        }
+        std::thread::sleep(
+            Duration::from_millis(180)
+                .min(deadline.saturating_duration_since(std::time::Instant::now())),
+        );
+    }
+    trace("reward_timeout");
+    Err("10 秒内未识别到完整奖励，请检查游戏是否最小化及应用日志".into())
+}
 fn root() -> PathBuf {
     env::var_os("AA_OCR_ROOT")
         .map(PathBuf::from)
@@ -36,9 +192,9 @@ fn worker() -> Result<(u16, std::process::Child), String> {
         "ocr/models/det.onnx",
         "ocr/models/rec.onnx",
         "ocr/models/keys.txt",
-        "ocr/worker.py",
+        "ocr/aa_worker.py",
         ".tools/python313-portable/python.exe",
-        "alecaframe-relic-ocr-server.js",
+        "aa-ocr-server.js",
     ] {
         if !dir.join(file).is_file() {
             return Err(format!("缺少 {file}，请重新打包 OCR 运行环境"));
@@ -48,13 +204,13 @@ fn worker() -> Result<(u16, std::process::Child), String> {
     let mut child = Command::new(if node.is_file() { node } else { "node".into() })
         .creation_flags(0x08000000)
         .current_dir(&dir)
-        .arg("alecaframe-relic-ocr-server.js")
+        .arg("aa-ocr-server.js")
         .arg(dir.join("alecaframe-zh-cn-items.js"))
         .arg(dir.join("Invoke-AlecaFrame-RelicChineseOcr.ps1"))
         .arg(env::temp_dir().join("aa-warframe").join(&pid))
         .arg(dir.join("Capture-AlecaFrame-WarframeScreen.ps1"))
         .arg(dir.join(".tools/python313-portable/python.exe"))
-        .arg(dir.join("ocr/worker.py"))
+        .arg(dir.join("ocr/aa_worker.py"))
         .arg(port.to_string())
         .arg(pid)
         .spawn()
@@ -144,13 +300,13 @@ fn local_model() {
     panic!("Model did not become ready")
 }
 #[tauri::command]
-async fn recognize(path: String, kind: String) -> Result<Value, String> {
+async fn recognize(path: String, kind: String, trigger: Option<u64>) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         if !matches!(kind.as_str(), "reward" | "refinement" | "riven") {
             return Err("未知模式".into());
         }
-        let body = if path.is_empty() {
-            json!({"foreground":true})
+        let mut result: Value = if path.is_empty() {
+            live_frame(&kind, trigger)?
         } else {
             let p = PathBuf::from(&path);
             if !p.is_file()
@@ -165,15 +321,15 @@ async fn recognize(path: String, kind: String) -> Result<Value, String> {
             {
                 return Err("请选择 PNG 或 JPEG 截图".into());
             }
-            json!({"path":path})
+            let body = json!({"path":path});
+            let port = ocr_port(false)?;
+            ureq::post(&format!("http://127.0.0.1:{port}/process-{kind}"))
+                .timeout(Duration::from_secs(20))
+                .send_json(body)
+                .map_err(|e| e.to_string())?
+                .into_json()
+                .map_err(|e| e.to_string())?
         };
-        let port = ocr_port(false)?;
-        let mut result: Value = ureq::post(&format!("http://127.0.0.1:{port}/process-{kind}"))
-            .timeout(Duration::from_secs(20))
-            .send_json(body)
-            .map_err(|e| e.to_string())?
-            .into_json()
-            .map_err(|e| e.to_string())?;
         if result["success"] == false {
             return Err(result["reason"]
                 .as_str()
@@ -203,14 +359,55 @@ async fn recognize(path: String, kind: String) -> Result<Value, String> {
     .await
     .map_err(|e| e.to_string())?
 }
+fn reward_line(bytes: &[u8]) -> bool {
+    bytes.split(|b| *b == b'\n').any(|line| {
+        let line = String::from_utf8_lossy(line);
+        line.contains("ProjectionRewardChoice") && line.contains("Got rewards")
+    })
+}
+#[test]
+fn detect_reward_event() {
+    assert!(reward_line(
+        b"Script [Info]: ProjectionRewardChoice.lua: Got rewards\r\n"
+    ));
+    assert!(!reward_line(
+        b"ProjectionRewardChoice.lua: open\nOther: Got rewards"
+    ));
+}
+static AUTO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LAST_HIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+fn monitor_cards(app: tauri::AppHandle) {
+    use std::sync::atomic::Ordering::Relaxed;
+    loop {
+        std::thread::sleep(Duration::from_millis(1800));
+        if !AUTO.load(Relaxed) || now_ms().saturating_sub(LAST_HIT.load(Relaxed)) < 18000 {
+            continue;
+        }
+        if capture::probe() && AUTO.load(Relaxed) {
+            trace("visual_card_bars");
+            let t = now_ms();
+            selection::begin(t);
+            let _ = app.emit("reward", t);
+            std::thread::sleep(Duration::from_secs(9));
+        }
+    }
+}
+mod prices;
+mod market;
 fn watch(app: tauri::AppHandle) {
     let path =
         PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Warframe/EE.log");
+    trace(concat!("watch_start v", env!("CARGO_PKG_VERSION")));
     let mut pos = None;
+    let mut missing = false;
     let mut tail = Vec::new();
     loop {
         std::thread::sleep(Duration::from_millis(250));
         let Ok(mut file) = fs::File::open(&path) else {
+            if !missing {
+                trace("ee_unavailable");
+                missing = true;
+            }
             pos = None;
             tail.clear();
             continue;
@@ -218,6 +415,10 @@ fn watch(app: tauri::AppHandle) {
         let Ok(end) = file.seek(SeekFrom::End(0)) else {
             continue;
         };
+        if pos.is_none() {
+            trace("ee_open");
+            missing = false;
+        }
         let start = pos.unwrap_or(end);
         if end < start {
             tail.clear()
@@ -238,8 +439,22 @@ fn watch(app: tauri::AppHandle) {
             start + n as u64
         });
         if let Some(i) = tail.iter().rposition(|b| *b == 10) {
-            if String::from_utf8_lossy(&tail[..i]).contains("Got rewards") {
-                let _ = app.emit("reward", ());
+            let closed = selection::ended(&tail[..i]);
+            if closed {
+                selection::close();
+            }
+            if !closed && reward_line(&tail[..i]) {
+                trace("ee_got_rewards");
+                if now_ms().saturating_sub(LAST_HIT.load(std::sync::atomic::Ordering::Relaxed))
+                    >= 18000
+                    && {
+                        let t = now_ms();
+                        selection::begin(t);
+                        app.emit("reward", t).is_err()
+                    }
+                {
+                    trace("emit_failed");
+                }
             }
             tail.drain(..=i);
         }
@@ -248,23 +463,38 @@ fn watch(app: tauri::AppHandle) {
         }
     }
 }
+static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 #[tauri::command]
-fn overlay(app: tauri::AppHandle, labels: Vec<String>) -> Result<(), String> {
-    static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+fn refresh_overlay(app: tauri::AppHandle, id: u64, labels: Vec<Value>) -> Result<(), String> {
+    if id != GENERATION.load(std::sync::atomic::Ordering::SeqCst) {
+        return Ok(());
+    }
+    let win = app.get_webview_window("rewards").ok_or("奖励窗口不可用")?;
+    if win.is_visible().unwrap_or(false) {
+        win.emit("cards", json!({"id":id,"labels":labels,"refresh":true}))
+            .map_err(|e| e.to_string())?
+    }
+    Ok(())
+}
+#[tauri::command]
+fn overlay(app: tauri::AppHandle, labels: Vec<Value>) -> Result<u64, String> {
     use std::sync::atomic::Ordering;
     let win = app.get_webview_window("rewards").ok_or("奖励窗口不可用")?;
     let id = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    capture::place_overlay(&win, labels.len());
     win.set_ignore_cursor_events(true)
         .map_err(|e| e.to_string())?;
-    win.emit("cards", labels).map_err(|e| e.to_string())?;
+    win.emit("cards", json!({"id":id,"labels":labels}))
+        .map_err(|e| e.to_string())?;
     win.show().map_err(|e| e.to_string())?;
+    trace("overlay_shown");
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(12));
         if GENERATION.load(Ordering::SeqCst) == id {
             let _ = win.hide();
         }
     });
-    Ok(())
+    Ok(id)
 }
 fn main() {
     tauri::Builder::default()
@@ -275,10 +505,19 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
+            let live = handle.clone();
+            std::thread::spawn(move || realtime::run(live));
+            let visual = handle.clone();
+            std::thread::spawn(move || monitor_cards(visual));
             std::thread::spawn(move || watch(handle));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            refresh_overlay,
+            prices::wm_price,
+            market::wm_account,
+            selection::selection,
+            reward_status,
             recognize,
             model_status,
             overlay,

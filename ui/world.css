@@ -31,11 +31,10 @@
 #subtabs .tabs{gap:6px;margin:14px 0 8px}
 #subtabs button{padding:7px 9px}
 #expiry{font-variant-numeric:tabular-nums;margin-bottom:6px}
-#activityBody details{border-bottom:1px solid var(--line);padding:12px 0}
-#activityBody summary{cursor:pointer;font-weight:600;line-height:1.6}
-#activityBody summary:hover,#activityBody h3,.todo h3{color:var(--rose)}
+#activityBody .activityGroup{border-bottom:1px solid var(--line);padding:12px 0}
+#activityBody h3,.todo h3{color:var(--rose)}
 #activityBody h3,.todo h3{font-size:14px;margin:16px 0 2px}
-#activityBody details p,.condition span{display:block;font-size:13px;color:var(--muted);line-height:1.65;margin:4px 0}
+#activityBody .activityGroup p,.condition span{display:block;font-size:13px;color:var(--muted);line-height:1.65;margin:4px 0}
 .risk{display:flex;gap:14px;align-items:baseline}
 .risk em{white-space:nowrap;color:var(--rose)}
 .condition{margin-top:11px}
@@ -62,11 +61,11 @@ body{
  background:radial-gradient(ellipse at 19% 12%,var(--mistA),transparent 42%),
  radial-gradient(ellipse at 92% 43%,var(--mistB),transparent 46%),
  radial-gradient(ellipse at 48% 100%,var(--mistC),transparent 53%),var(--canvas);
- background-attachment:fixed;
+
 }
 @supports (backdrop-filter:blur(1px)){
  aside,main article,dialog,#results,main .stat,main .cycle{
-  backdrop-filter:blur(20px) saturate(130%);
+
   border:1px solid transparent;
   background:linear-gradient(125deg,var(--inset),transparent 48%) padding-box,
     linear-gradient(var(--glass),var(--glass)) padding-box,
@@ -129,7 +128,7 @@ html:has(#activityDialog[open]){overflow:hidden}
  background:linear-gradient(145deg,var(--glassShade),transparent 42%) padding-box,
  linear-gradient(color-mix(in srgb,var(--surface) 86%,transparent),var(--glass)) padding-box,
  linear-gradient(130deg,var(--glassEdge),var(--glassShade),var(--glassEdge)) border-box;
- border:1px solid transparent;backdrop-filter:blur(30px) saturate(145%);
+ border:1px solid transparent;
  box-shadow:0 28px 96px #12102742,inset 0 1px var(--inset)
 }
 #activityDialog[open]{display:flex;flex-direction:column}
@@ -143,7 +142,7 @@ html:has(#activityDialog[open]){overflow:hidden}
 #activityBody .stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(75px,1fr));margin:16px 0}
 #activityBody .stages button[aria-pressed=true]{border-color:var(--rose)}
 #activityBody .bar em{color:var(--muted);font-size:13px}
-#activityBody details{background:color-mix(in srgb,var(--surface) 56%,transparent);border:1px solid var(--rim);padding:14px 16px;margin-top:12px;border-radius:12px}
+#activityBody .activityGroup{background:color-mix(in srgb,var(--surface) 56%,transparent);border:1px solid var(--rim);padding:14px 16px;margin-top:12px;border-radius:12px}
 #activityBody .risk em{font-size:12px}
 #activityBody .source{margin-bottom:4px}
 #activityBody .loot th{padding-block:10px}
@@ -185,7 +184,7 @@ html:has(#activityDialog[open]){overflow:hidden}
  position:relative;min-width:0;padding:17px;border:1px solid var(--rim);border-radius:17px;
  background:linear-gradient(145deg,var(--inset),transparent 60%),color-mix(in srgb,var(--surface) 69%,transparent);
  box-shadow:0 4px 15px var(--float);transform-origin:center;
- transition:transform .19s ease,border-color .19s ease,box-shadow .19s ease
+ transition:transform .16s ease
 }
 .missionDeck:not(:has(.missionCard:hover)) .missionCard:focus,.missionCard:hover{
  z-index:1;transform:scale(1.045);outline:none;border-color:var(--rose);
@@ -216,7 +215,7 @@ html:has(#activityDialog[open]){overflow:hidden}
 #nav .locked{opacity:.64}
 #nav .locked:after{content:"";width:12px;height:14px;margin-left:auto;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 18'%3E%3Cpath fill='none' stroke='black' stroke-width='1.6' d='M2 7h12v9H2zM5 7V5a3 3 0 0 1 6 0v2M8 10v3'/%3E%3C/svg%3E") center/contain no-repeat}
 :is(#stockDialog,#modelDialog){width:min(560px,92vw);max-height:88vh;padding:0;border-radius:20px;background-color:var(--surface);overflow:auto}
-:is(#stockDialog,#modelDialog)::backdrop{backdrop-filter:blur(6px);background:var(--scrim)}
+:is(#stockDialog,#modelDialog)::backdrop{background:var(--scrim)}
 .syncBody{padding:18px 24px}
 .syncBody h3{font-size:16px;margin-top:24px}
 .syncBody p{font-size:13px;line-height:1.8}

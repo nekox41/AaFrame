@@ -1,6 +1,6 @@
 {
   "productName": "Aa Warframe",
-  "version": "0.1.0",
+  "version": "0.2.20",
   "identifier": "com.nekox41.aa",
   "build": {
     "frontendDist": "ui"
@@ -15,8 +15,8 @@
       },
       {
         "decorations": false,
-        "width": 720,
-        "height": 100,
+        "transparent": true, "width": 720,
+        "height": 156,
         "focusable": false,
         "skipTaskbar": true,
         "alwaysOnTop": true,

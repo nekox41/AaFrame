@@ -52,7 +52,7 @@ function dashboard(){
  <div class="worldGrid"><article id="bounties"><div id="sections"></div><div id="subtabs"></div><div id="jobs"></div></article>
  <div><article id="circuit"><div class="bar"><h2>本周回廊</h2><em id="weekly"></em></div><div id="choices"></div></article>
  <article class="todo" id="todo"></article></div></div>
- <p class="source">来源 · Warframe 国际服世界状态　|　金星温度与双衍王境情绪按周期推算，倒计时以本机时间为准。</p>`
+ `
  mountTasks()
  $('sync').onclick=refreshWorld
  document.querySelectorAll('.cycle').forEach(b=>b.onclick=()=>{

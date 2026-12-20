@@ -218,6 +218,11 @@ fn display_name(id: &str) -> String {
         .cloned()
         .unwrap_or_else(|| id.rsplit('/').next().unwrap_or(id).into())
 }
+#[path = "mastery.rs"]
+mod mastery;
+#[path = "profile.rs"]
+mod profile;
+
 fn normalize(raw: &str) -> Result<Value> {
     if raw.len() > LIMIT as usize {
         return Err("库存文件超过 32 MB".into());
@@ -237,6 +242,14 @@ fn normalize(raw: &str) -> Result<Value> {
         ("LongGuns", "weapons"),
         ("Pistols", "weapons"),
         ("Melee", "weapons"),
+        ("SentinelWeapons", "weapons"),
+        ("SpaceSuits", "frames"),
+        ("SpaceGuns", "weapons"),
+        ("SpaceMelee", "weapons"),
+        ("MechSuits", "frames"),
+        ("Hoverboards", "weapons"),
+        ("Kubrows", "companions"),
+        ("MoaPets", "companions"),
         ("Sentinels", "companions"),
         ("RawUpgrades", "mods"),
         ("Upgrades", "mods"),
@@ -312,7 +325,13 @@ fn normalize(raw: &str) -> Result<Value> {
     if counts.is_empty() {
         return Err("未找到有效的库存物品，未更改现有快照".into());
     }
-    Ok(Value::Array(counts.into_iter().map(|((category,id),count)|json!({"name":display_name(&id),"category":category,"count":count})).collect()))
+    let mut items = counts.into_iter().map(|((category,id),count)| {
+        let name = mastery::name(&id).map(str::to_owned).unwrap_or_else(|| display_name(&id));
+        json!({"name":name,"category":category,"count":count})
+    }).collect();
+    mastery::append(data, &mut items);
+    profile::append(&doc, data, &mut items);
+    Ok(Value::Array(items))
 }
 fn mtime(p: &Path) -> u64 {
     fs::metadata(p)

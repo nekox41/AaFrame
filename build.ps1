@@ -13,6 +13,8 @@ try {
  if($LASTEXITCODE){throw "Cargo failed"}
  $out=Join-Path $PSScriptRoot 'target/model'
  New-Item -ItemType Directory -Force -Path $out | Out-Null
+ New-Item -ItemType Directory -Force -Path "$out/runtime" | Out-Null
+ Copy-Item -LiteralPath "$PSScriptRoot/src/wm-worker.cjs" -Destination "$out/runtime/wm-worker.cjs" -Force
  & "$PSScriptRoot/pack-ocr.ps1"
  Copy-Item target/debug/aa-warframe.exe,target/debug/WebView2Loader.dll $out -Force
 }finally{Pop-Location}

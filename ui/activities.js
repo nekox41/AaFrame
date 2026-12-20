@@ -7,7 +7,6 @@ function period(now,isDaily){
 }
 function mountTasks(){
  $('todo').onclick=e=>{
-  if(e.target.closest('#saveCheck'))return saveCheck()
   const btn=e.target.closest('[data-period]')
   if(btn){daily=btn.dataset.period==='day';updateTasks(Date.now(),true)}
  }
@@ -23,7 +22,7 @@ function updateTasks(now,force=false){
  $('todo').innerHTML=`<div class="bar"><h2>游戏打卡</h2><em id="count">${daily?'':done.size+' / 7'}</em></div>
  <div class="tabs"><button data-period="week" aria-pressed="${!daily}">周常任务</button><button data-period="day" aria-pressed="${daily}">每日任务</button></div>
  ${daily?'':weeklyTasks.map((n,i)=>`<label><input type="checkbox" data-task="${i}" ${done.has(n)?'checked':''}><span>${n}</span></label>`).join('')+'<h3>每周兑换</h3>'}
- <p class="source">待添加</p><div class="source">${daily?'每日':'每周一'} UTC 00:00 重置 · 本机记录</div><button class="link" id="saveCheck">保存打卡图片 ↓</button>`
+ <p class="source">待添加</p>`
  $('todo').onchange=e=>{
   if(!e.target.hasAttribute('data-task'))return
   if(period(Date.now(),false)!==start)return updateTasks(Date.now(),true)
@@ -110,7 +109,7 @@ function studyHtml(c){
    </section>`
  }).join('')
  const norm=s=>s.toLowerCase().replace(/\s/g,'')
- return '<div class="missionDeck">'+missions+'</div><details open class="personalMods"><summary>个人变量</summary><div class="modsGrid">'+(c.Variables||[]).map(v=>label('PersonalMod_',Object.entries(atlas.variables).find(([k])=>norm(k)===norm(v))?.[1]||v)).join('')+'</div></details>'
+ return '<div class="missionDeck">'+missions+'</div><section class="activityGroup personalMods"><h3>个人变量</h3><div class="modsGrid">'+(c.Variables||[]).map(v=>label('PersonalMod_',Object.entries(atlas.variables).find(([k])=>norm(k)===norm(v))?.[1]||v)).join('')+'</div></section>'
 }
 const byLevel=(a,b)=>b.maxEnemyLevel-a.maxEnemyLevel||b.minEnemyLevel-a.minEnemyLevel
 const level=j=>j.minEnemyLevel===j.maxEnemyLevel?+j.minEnemyLevel:(+j.minEnemyLevel)+'–'+(+j.maxEnemyLevel)
@@ -197,7 +196,7 @@ function rewardDetail(j,tab,stage){
  }
  html+='<div class="bar"><h3>'+(count===1?'完成奖励':'阶段掉落')+'</h3><em>'+(count>1&&pay!=null?currency(tab)+' +'+Number(pay).toLocaleString():'')+'</em></div>'
  html+=reward?`<table class="loot"><thead><tr><th>物品与数量</th><th>单次概率</th></tr></thead><tbody>${reward.map(([n,p])=>`<tr><td>${safe(n)}</td><td>${(p*100).toFixed(2)}%</td></tr>`).join('')}</tbody></table>`:'<p>当前奖励表尚未收录。</p>'
- if(tasks&&tasks.length!==count)html+='<details><summary>同名任务的 '+tasks.length+' 阶段参考池</summary><p>当前赏金为 '+count+' 阶段，无法将参考池逐一对应。</p>'+allPools(tasks)+'</details>'
+ if(tasks&&tasks.length!==count)html+='<section class="activityGroup"><h3>同名任务的 '+tasks.length+' 阶段参考池</h3><p>当前赏金为 '+count+' 阶段，无法将参考池逐一对应。</p>'+allPools(tasks)+'</section>'
  if(reward)html+='<p class="source">本地掉落表 · 不含额外奖励次数'+(j.endless?' · 仅供本轮参考':'')+'</p>'
  return html
 }
@@ -284,7 +283,7 @@ function renderActivities(groups,cycles,now){
    title=studyNames[id];content=studyHtml(studies[id])
   }else if(section===2){
    title='夜灵平野 · 帐篷 '+'ABC'[id]
-   content=tents(entry.Seed)[id].map((j,i)=>`<details ${i===0?'open':''}><summary>${safe(j.name)}</summary>${allPools(j.stages)}</details>`).join('')+'<p class="source">按轮换种子推算 · 展示各阶段候选任务</p>'
+   content=tents(entry.Seed)[id].map((j,i)=>`<section class="activityGroup"><h3>${safe(j.name)}</h3>${allPools(j.stages)}</section>`).join('')+'<p class="source">按轮换种子推算 · 展示各阶段候选任务</p>'
   }else{
    const job=bountyRows(entry,tab,day)[id]
    title=job.title||jobName(job).replace(/ · 合一众$/,'');content=rewardDetail(job,tab,stage)
@@ -301,41 +300,4 @@ function renderActivities(groups,cycles,now){
   jobs.innerHTML='<p>本轮任务配置不完整，暂时无法解析。</p>'
   console.error(e)
  }
-}
-function saveCheck(){
- updateTasks(Date.now())
- const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
- canvas.width=960;canvas.height=daily?530:1290
- ctx.scale(2,2)
- const palette=getComputedStyle(document.body)
- const color=k=>palette.getPropertyValue('--'+k).trim()
- function text(line,x,y,size,tone='text'){
-  ctx.fillStyle=color(tone)
-  ctx.font='600 '+size+'px "Microsoft Yahei",sans-serif'
-  ctx.fillText(line,x,y)
- }
- ctx.fillStyle=color('surface');ctx.fillRect(0,0,480,645)
- text('AA’S WARFRAME TOOLS',32,42,14,'rose')
- text(daily?'每日任务':'周常任务',32,92,30)
- const start=period(Date.now(),daily)
- const date=n=>new Date(n*86400000).toISOString().slice(0,10)
- text(date(start)+(daily?'':'  —  '+date(start+6))+'  UTC',32,124,15,'muted')
- if(!daily){
-  text($('count').textContent,366,90,23,'rose')
-  document.querySelectorAll('#todo input').forEach((box,i)=>{
-   const y=178+i*49
-   ctx.strokeStyle=color(box.checked?'rose':'muted');ctx.lineWidth=2
-   ctx.strokeRect(34,y-16,18,18)
-   if(box.checked){
-    ctx.beginPath();ctx.moveTo(37,y-8);ctx.lineTo(42,y-3);ctx.lineTo(50,y-14);ctx.stroke()
-   }
-   text(weeklyTasks[i],70,y,19,box.checked?'rose':'text')
-  })
-  text('每周兑换',32,551,23)
- }
- text('待添加',32,daily?192:598,18,'muted')
- const link=document.createElement('a')
- link.download='Warframe-'+(daily?'日常':'周常')+'-'+date(start)+'.png'
- link.href=canvas.toDataURL('image/png')
- link.click()
 }
