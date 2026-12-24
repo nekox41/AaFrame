@@ -1,7 +1,7 @@
 // Loaded by the desktop app over private pipes. No credentials in args or logs.
 const WS=require('ws')
 const {randomUUID}=require('node:crypto')
-const agent='AaWarframeTools/0.2.20'
+const agent='AaWarframeTools/0.2.21'
 const states=['ingame','online','invisible']
 function session(request=fetch,Socket=WS,vault,market){
  let token='',user='',socket,status='',waiting,platform='pc',retryAt=0

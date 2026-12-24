@@ -1,9 +1,10 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
-const path=require('node:path')
 const test=require('node:test')
 const vm=require('node:vm')
-const consent=require('./ui/stock-consent.js')
+const consent=require(path.join(root, 'ui', 'stock-consent.js'))
 
 function makeElement(id){
  const classes=new Set()
@@ -36,7 +37,7 @@ async function bootInventory(clock){
   window:{__TAURI__:{core:{invoke:async(...args)=>{calls.push(args);return null}}}},
  }
  vm.createContext(context)
- vm.runInContext(fs.readFileSync(path.join(__dirname,'ui','inventory.js'),'utf8'),context,{filename:'inventory.js'})
+ vm.runInContext(fs.readFileSync(path.join(root,'ui','inventory.js'),'utf8'),context,{filename:'inventory.js'})
  return {get,calls,run:code=>vm.runInContext(code,context)}
 }
 

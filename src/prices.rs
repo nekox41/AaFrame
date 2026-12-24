@@ -65,7 +65,7 @@ pub async fn wm_price(name: String) -> Result<Option<u64>, String> {
                 "-H",
                 "Platform: pc",
                 "-A",
-                "AaWarframeTools/0.2.20",
+                "AaWarframeTools/0.2.21",
                 "-H",
                 "Language: en",
                 "-w",

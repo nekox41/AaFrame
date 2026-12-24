@@ -1,5 +1,10 @@
 :root{color-scheme:dark;
   --canvas:#12121b;
+  --surfaceHi:#fff3ff12;
+  --shadowCard:0 5px 18px #07051130;
+  --shadowPop:0 18px 56px #06041170,0 3px 12px #06041130;
+  --headerBg:#15141fee;
+  --focusRing:#ffabc82e;
   --text:#f3eff7;
   --rose:#ffabc8;
   --line:#32313f;
@@ -34,6 +39,11 @@
 }
 :root[data-theme=light]{color-scheme:light;
   --canvas:#f7f6fb;
+  --surfaceHi:#ffffffbf;
+  --shadowCard:0 4px 18px #4926550c;
+  --shadowPop:0 18px 56px #41234826,0 3px 12px #41234810;
+  --headerBg:#f9f7fcee;
+  --focusRing:#a42b6020;
   --text:#2b2538;
   --rose:#a42b60;
   --line:#e4dfea;

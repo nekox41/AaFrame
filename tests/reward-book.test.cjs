@@ -1,3 +1,5 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
 const test=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
@@ -8,7 +10,7 @@ test('live rounds persist, duplicate candidates count separately and choices can
   const element=()=>({children:[],style:{},append(...els){this.children.push(...els)},replaceChildren(...els){this.children=els},setAttribute(){}})
   const getElementById=id=>nodes[id]??=element()
   const ctx=vm.createContext({localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},document:{getElementById,createElement:element},window:{__TAURI__:{event:{listen(){}},core:{invoke:async()=>ctx.response}}}})
-  for(const file of ['relic-guide','app','reward-book'])vm.runInContext(fs.readFileSync('ui/'+file+'.js','utf8'),ctx)
+  for(const file of ['relic-guide','app','reward-book'])vm.runInContext(fs.readFileSync(path.join(root, 'ui', file+'.js'),'utf8'),ctx)
   return {ctx,nodes}
  }
  const {ctx,nodes}=boot()
@@ -25,7 +27,7 @@ test('live rounds persist, duplicate candidates count separately and choices can
  click(1)
  const restored=boot().nodes
  assert.match(restored.roundStats.textContent,/已选 1/)
- assert.deepEqual(require('./ui/reward-book.js').summarize(JSON.parse(store.get('relicRounds.v1'))).rows[0],{name:'甲',seen:4,chosen:1})
+ assert.deepEqual(require(path.join(root, 'ui', 'reward-book.js')).summarize(JSON.parse(store.get('relicRounds.v1'))).rows[0],{name:'甲',seen:4,chosen:1})
  click(1)
  assert.match(nodes.roundStats.textContent,/已选 0/)
 })
@@ -44,7 +46,7 @@ test('EE event respects toggle, forwards trigger time and commits once before ov
    }
   }}}
  }})
- for(const file of ['relic-guide','app'])vm.runInContext(fs.readFileSync('ui/'+file+'.js','utf8'),ctx)
+ for(const file of ['relic-guide','app'])vm.runInContext(fs.readFileSync(path.join(root, 'ui', file+'.js'),'utf8'),ctx)
  getElementById('auto').checked=false
  await events.reward({payload:999})
  assert.deepEqual(calls,[])
@@ -57,7 +59,7 @@ test('reward dashboard filters and bulk prices use canonical names',async()=>{
  const nodes={},store=new Map()
  const element=()=>({children:[],style:{},append(...els){this.children.push(...els)},replaceChildren(...els){this.children=els}})
  const ctx=vm.createContext({localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},document:{createElement:element},window:{__TAURI__:{core:{invoke:async(cmd,{name})=>name==='Vadarya Prime Receiver'?12:null}}},$:id=>nodes[id]??=element()})
- for(const file of ['reward-data','reward-book','prices'])vm.runInContext(fs.readFileSync('ui/'+file+'.js','utf8'),ctx)
+ for(const file of ['reward-data','reward-book','prices'])vm.runInContext(fs.readFileSync(path.join(root, 'ui', file+'.js'),'utf8'),ctx)
  await new Promise(resolve=>setImmediate(resolve))
  ctx.window.recordRound([{name:'Vadarya Prime Receiver',displayName:'瓦德雅 Prime 枪机'},{name:'Cernos Prime Grip',displayName:'西诺斯 Prime 弓身'},{name:'Forma Blueprint',displayName:'Forma 蓝图'}])
  assert.deepEqual(nodes.medals.children.map(x=>x.children[1].textContent),[0,0,0,0])
@@ -93,7 +95,7 @@ test('price initialization, periodic refresh and retry preserve cached prices',a
   window:{setInterval:f=>tick=f,refreshRewards(){},__TAURI__:{core:{invoke:async()=>{
    calls++;if(fail)throw Error();return calls
   }}}}})
- vm.runInContext(fs.readFileSync('ui/prices.js','utf8'),ctx)
+ vm.runInContext(fs.readFileSync(path.join(root, 'ui', 'prices.js'),'utf8'),ctx)
  const flush=()=>new Promise(resolve=>setImmediate(resolve))
  await flush()
  assert.equal(ctx.window.rewardPrices.A,1)
@@ -107,7 +109,7 @@ test('mouse guesses stay in their own round and never replace a manual selection
  const nodes={},store=new Map()
  const element=()=>({children:[],append(...els){this.children.push(...els)},replaceChildren(...els){this.children=els}})
  const ctx=vm.createContext({localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},document:{createElement:element},window:{},$:id=>nodes[id]??=element()})
- vm.runInContext(fs.readFileSync('ui/reward-book.js','utf8'),ctx)
+ vm.runInContext(fs.readFileSync(path.join(root, 'ui', 'reward-book.js'),'utf8'),ctx)
  const round=()=>ctx.window.recordRound([{name:'A',displayName:'甲'},{name:'A',displayName:'甲'}])
  const read=()=>JSON.parse(store.get('relicRounds.v1'))
  const old=round(),latest=round()
@@ -133,7 +135,7 @@ test('cold start waits for WM, resumes after an outage and uses fresh cache sile
     if(args.name==='B'&&offline)throw Error()
     return args.name==='A'?7:12
    }}}}})
-  vm.runInContext(fs.readFileSync('ui/prices.js','utf8'),ctx)
+  vm.runInContext(fs.readFileSync(path.join(root, 'ui', 'prices.js'),'utf8'),ctx)
   return nodes
  }
  const flush=()=>new Promise(resolve=>setImmediate(resolve))
@@ -165,7 +167,7 @@ test('WM initialization can dock, reopen and show completion without blocking na
    assert.equal(cmd,'wm_price')
    return new Promise(resolve=>pending.push(resolve))
   }}}}})
- vm.runInContext(fs.readFileSync('ui/prices.js','utf8'),ctx)
+ vm.runInContext(fs.readFileSync(path.join(root, 'ui', 'prices.js'),'utf8'),ctx)
  const flush=()=>new Promise(resolve=>setImmediate(resolve))
  els.priceMin.onclick()
  assert.equal(els.priceInit.open,false)
@@ -189,7 +191,7 @@ test('reward overlay renders cached quotes then updates once for distinct tradab
   if(cmd==='overlay')return 42
   if(cmd==='wm_price'){if(args.name==='B')throw Error();return 9}
  }}}}})
- for(const file of ['relic-guide','app','prices'])vm.runInContext(fs.readFileSync('ui/'+file+'.js','utf8'),ctx)
+ for(const file of ['relic-guide','app','prices'])vm.runInContext(fs.readFileSync(path.join(root, 'ui', file+'.js'),'utf8'),ctx)
  await ctx.scan('','reward')
  await new Promise(resolve=>setImmediate(resolve))
  assert.deepEqual(calls.map(x=>x[0]),['recognize','overlay','wm_price','wm_price','refresh_overlay'])
@@ -210,7 +212,7 @@ test('four rewards share one row and duplicate Forma slots remain independently 
  const nodes={},store=new Map()
  const element=()=>({children:[],append(...els){this.children.push(...els)},replaceChildren(...els){this.children=els}})
  const ctx=vm.createContext({localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},document:{createElement:element},window:{},$:id=>nodes[id]??=element()})
- for(const file of ['reward-data','reward-book'])vm.runInContext(fs.readFileSync('ui/'+file+'.js','utf8'),ctx)
+ for(const file of ['reward-data','reward-book'])vm.runInContext(fs.readFileSync(path.join(root, 'ui', file+'.js'),'utf8'),ctx)
  const infer=ctx.window.recordRound(['Paris Prime String','Gyre Prime Chassis Blueprint','Forma Blueprint','Forma Blueprint'].map(name=>({name,displayName:name})))
  const tags=()=>nodes.roundList.children[0].children[1].children[0].children
  const pick=()=>JSON.parse(store.get('relicRounds.v1'))[0].pick

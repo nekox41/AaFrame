@@ -1,6 +1,24 @@
 # Aa Warframe · Windows 实验版
 
-双击 Start.cmd。编译使用 Rust stable-gnu、GCC、windres、Node.js 和本地 OCR 源目录（默认 D:/Codes/AlecaFrame_ZH，可用 AA_OCR_ROOT 指定）。pack-ocr.ps1 将 PP-OCRv6 tiny、便携 Python、Node.js、识别服务和翻译表打包到 target/model/runtime。保留整个 target/model 目录即可在已安装 WebView2 的 Windows 上启动。设置 AA_OCR_ROOT 会优先使用该目录。侧栏读取推理进程状态，点击可重新加载。诊断日志位于临时目录 aa-warframe。
+以下命令均从仓库根目录运行。双击 `Start.cmd` 优先启动现有程序，源码更新后需手动重新构建。
+
+### 项目内开发环境
+
+本机已将开发环境集中在 Git 忽略的 `target/dev/` 下。该目录不随仓库分发。构建脚本检测到 `bin/cargo.exe` 时优先使用以下布局。
+
+| 目录 | 内容 |
+| --- | --- |
+| `bin/` | Node.js、rustup 及 Cargo、rustc、rustdoc 入口 |
+| `rustup/toolchains/stable-x86_64-pc-windows-gnu/` | Rust stable GNU 工具链 |
+| `w64devkit/` | 便携 GCC、windres 和 GNU 工具。若缺少 `libgcc_eh.a`，从上方工具链的 `lib/rustlib/x86_64-pc-windows-gnu/lib/self-contained/` 复制到 `w64devkit/lib/gcc/x86_64-w64-mingw32/<版本>/` |
+| `cargo/`、`build/`、`tmp/` | Cargo 缓存、编译工作区与临时文件 |
+| `ocr-source/` | OCR 服务、模型、翻译表及便携 Python，可用 `AA_OCR_ROOT` 覆盖 |
+
+路径含单引号时，脚本用 `subst` 将开发目录临时映射为可用盘符，构建结束后解除。本机的 `bin/aa-link.exe` 和 `bin/windres.exe` 处理链接参数及图标路径中的单引号，对应 C 源文件保存在同一目录。无需修改系统 PATH。可用 `.\target\dev\bin\node.exe --test tests/*.test.cjs` 直接运行测试。项目结束后关闭构建进程，清理 `target/dev/` 即可移除这套环境。请保留 `target/model/` 中的程序和运行依赖。
+
+### 使用系统环境
+
+编译使用 Rust stable-gnu、GCC、windres、Node.js 和本地 OCR 源目录（默认 D:/Codes/AlecaFrame_ZH，可用 AA_OCR_ROOT 指定）。scripts/pack-ocr.ps1 将 PP-OCRv6 tiny、便携 Python、Node.js、识别服务和翻译表打包到 target/model/runtime。保留整个 target/model 目录即可在已安装 WebView2 的 Windows 上启动。设置 AA_OCR_ROOT 会优先使用该目录。侧栏读取推理进程状态，点击可重新加载。诊断日志位于临时目录 aa-warframe。
 
 粘贴 PNG/JPEG 路径后点击开始识别。留空时请在三秒内切回游戏。勾选自动识别后跟读当前用户 Warframe/EE.log 的新增行，匹配 Got rewards 后延迟 650 毫秒请求前台截图。成功后显示 12 秒置顶窗。精炼和紫卡仅展示服务返回数据。
 
@@ -12,9 +30,9 @@
 
 ## 开发验证
 
-- powershell -File build.ps1
-- node --test bridge.test.cjs 使用模拟 OCR 验证回调。
-- node smoke.cjs "截图路径" 启动本机 OCR 服务测试完整奖励画面，测试端口 49872。
+- powershell -NoProfile -File .\scripts\build.ps1
+- node --test tests/*.test.cjs 使用模拟 OCR 验证回调。
+- node scripts/smoke.cjs "截图路径" 启动本机 OCR 服务测试完整奖励画面，测试端口 49872。
 
 
 ## 总览数据与打卡
@@ -22,7 +40,7 @@
 - 周常记录以 UTC 周一为界，仅存于当前设备。每日任务、每周兑换留作占位。保存打卡图片导出当前页的 PNG。
 - 三帐篷、扎里曼与 1999 采用官方 Seed 和参考插件的任务配置推算。静态数据来自 nonebot-plugin-aawarframe 的 e3eb219，许可见 ui/AAW-LICENSE.txt 与 ui/BROWSE-LICENSE.txt。上游任务表调整后需重新核对。
 - Tau 熔城的刷新时间取自 TauFornaxSyndicate，枢纽任务范围见 [更新 45](https://www.warframe.com/en/patch-notes/psn/45-0-0)。没有对应配置时不推测动态目标和等级。
-- 运行 node --test activities.test.cjs world.test.cjs bridge.test.cjs stock-consent.test.cjs inventory.test.cjs 验证逻辑。WORLD_FIXTURE 可指向官方原始快照，CHALLENGE_REFERENCE 可指向插件 tests/fixtures/challenge-bounties-reference.json。
+- 运行 node --test tests/*.test.cjs 验证逻辑。WORLD_FIXTURE 可指向官方原始快照，CHALLENGE_REFERENCE 可指向插件 tests/fixtures/challenge-bounties-reference.json。
 
 ## 库存同步
 

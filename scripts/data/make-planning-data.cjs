@@ -1,7 +1,9 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '../..')
 // Same WFCD and ExportRecipes inputs as make-foundry-data.cjs
-const fs=require('fs'),read=n=>require('./target/catalog/package/data/json/'+n+'.json')
+const fs=require('fs'),read=n=>require('../../target/catalog/package/data/json/'+n+'.json')
 const zh=read('i18n/zh'),nodes={},recipes={},gear={}
-const exported=require('./target/package/ExportRecipes.json')
+const exported=require('../../target/package/ExportRecipes.json')
 const byId=new Map()
 for(const file of ['Components','Misc','Resources','Fish','Gear','Pets','Sentinels','Archwing','Warframes','Primary','Secondary','Melee','Arch-Gun','Arch-Melee','SentinelWeapons']){
  for(const x of read(file))byId.set(x.uniqueName,{...x,file})
@@ -36,6 +38,6 @@ for(const [id,x] of Object.entries(nodes).sort(([a],[b])=>Number(used.has(b))-Nu
   delete nodes[id]
  }else if(!original)canonical.set(x.name,x)
 }
-fs.writeFileSync('ui/planning-data.js','const planningData='+JSON.stringify({nodes,recipes,gear})+'\n')
+fs.writeFileSync(path.join(root, 'ui', 'planning-data.js'),'const planningData='+JSON.stringify({nodes,recipes,gear})+'\n')
 console.log(Object.keys(recipes).length,Object.keys(gear).length,Object.values(nodes).filter(x=>x.resource).length)
 console.log(Object.entries(nodes).filter(([k])=>k.endsWith('/AlloyPlate')||k.endsWith('/Ferrite')))

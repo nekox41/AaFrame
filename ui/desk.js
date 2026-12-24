@@ -7,7 +7,7 @@ const icon=i=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const modules={}
 let current=0,stars=new Set(JSON.parse(localStorage.stars||'[]')),only=false
 const navButton=i=>`<button data-go="${i}">${icon(i)}${names[i]}</button>`
-$('nav').innerHTML=[0,1,2,3,4,7,5,6,8,9,11].map(i=>({0:'',1:'装备与成长',7:'裂缝与交易',11:'世界轮换'}[i]?`<small>${({1:'装备与成长',7:'裂缝与交易',11:'世界轮换'})[i]}</small>`:'')+navButton(i)).join('')
+$('nav').innerHTML=[0,1,2,3,4,7,5,6,8,9,11].map(i=>({0:'',1:'装备与成长',7:'裂缝与交易',11:'世界轮换'}[i]?`<small data-nav-group>${({1:'装备与成长',7:'裂缝与交易',11:'世界轮换'})[i]}</small>`:'')+navButton(i)).join('')
 const planParent=document.querySelector('#nav [data-go="4"]')
 const planMenu=document.createElement('div')
 planMenu.id='planMenu'
@@ -16,6 +16,7 @@ planMenu.innerHTML=navButton(12)
 document.body.append(planMenu)
 let planTimer
 function openPlanMenu(){
+ if(locked(12)){planMenu.hidden=true;return}
  clearTimeout(planTimer)
  const rect=planParent.getBoundingClientRect()
  planMenu.style.left=(rect.right-2)+'px'
@@ -26,7 +27,7 @@ for(const el of [planParent,planMenu]){
  el.onmouseenter=el.onfocusin=openPlanMenu
  el.onmouseleave=el.onfocusout=()=>{planTimer=setTimeout(()=>planMenu.hidden=true,180)}
 }
-planParent.onkeydown=e=>{if(e.key==='ArrowRight'){openPlanMenu();planMenu.firstElementChild.focus()}}
+planParent.onkeydown=e=>{if(e.key==='ArrowRight'&&!locked(12)){openPlanMenu();planMenu.firstElementChild.focus()}}
 planMenu.onclick=()=>planMenu.hidden=true
 document.addEventListener('keydown',e=>{if(e.key==='Escape')planMenu.hidden=true})
 function tick(){$('clock').textContent=new Date().toLocaleTimeString('zh-CN',{hour12:false})}
@@ -79,8 +80,8 @@ $('search').oninput=()=>{
  const q=$('search').value.trim().toLowerCase()
  $('results').hidden=!q
  if(!q)return
- let html=names.map((n,i)=>n.includes(q)?navButton(i):'').join('')
- for(const [i,rows] of Object.entries(modules))rows.slice(1).forEach((r,j)=>{
+ let html=names.map((n,i)=>!locked(i)&&n.toLowerCase().includes(q)?navButton(i):'').join('')
+ for(const [i,rows] of Object.entries(modules))if(!locked(i))rows.slice(1).forEach((r,j)=>{
  if(r.toLowerCase().includes(q))html+=`<button data-item="${i}-${j}">${names[i]} · ${r.split('|')[0]}</button>`
  })
  if(stock.snapshot)for(const item of stock.snapshot.items.filter(x=>x.name.toLowerCase().includes(q)).slice(0,15)){

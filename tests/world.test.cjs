@@ -1,5 +1,7 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs')
-const code=['jobs','world'].map(n=>fs.readFileSync('ui/'+n+'.js','utf8')).join('\n')
+const code=['jobs','world'].map(n=>fs.readFileSync(path.join(root, 'ui', n+'.js'),'utf8')).join('\n')
 const {phases,snapshot,jobName,stamp}=vm.runInNewContext(code+'\n;({phases,snapshot,jobName,stamp})',{setInterval(){}})
 const date=n=>({$date:{$numberLong:String(n)}})
 const first={Tag:'CetusSyndicate',Activation:date(0),Expiry:date(9000000)}

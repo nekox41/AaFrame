@@ -1,9 +1,11 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
 const test=require('node:test')
 const assert=require('node:assert/strict')
 const vm=require('node:vm'),fs=require('node:fs')
 const ctx=vm.createContext({setInterval(){},localStorage:{getItem:()=>null}})
 const {arb,arbEntry,parseArbitrations,arbRange,arbMatches,arbDate}=vm.runInContext(
- ['arb-data','arbitration'].map(n=>fs.readFileSync('ui/'+n+'.js','utf8')).join('\n')+
+ ['arb-data','arbitration'].map(n=>fs.readFileSync(path.join(root, 'ui', n+'.js'),'utf8')).join('\n')+
  '\n;({arb,arbEntry,parseArbitrations,arbRange,arbMatches,arbDate})',ctx)
 const {start,slots,ids}=arb.data,h=3600000
 test('hour boundaries and schedule coverage',()=>{
@@ -47,14 +49,14 @@ test('leaderboard uses best run grades and preserves data on partial updates',()
  assert.throws(()=>api.applyArbRanks([{total:2,rows:[{nodeId:'SolNode711',grade:'A+',perHour:800}]}]))
  assert.equal(JSON.stringify(nodes),before)
  if(process.env.ARB_BOARD){
-  api.applyArbRanks([1,2].map(i=>require('./target/overall'+i+'.json')))
+  api.applyArbRanks([1,2].map(i=>require(path.join(root, 'target', 'overall'+i+'.json'))))
   assert.equal(JSON.stringify(nodes),before)
  }
 })
 test('arbitration pages clamp after filtering and cover all 24 hours',()=>{
  const nodes={}
  const scope=vm.createContext({setInterval(){},localStorage:{getItem:()=>null},safe:String,Date:class extends Date{static now(){return start}},$:id=>nodes[id]??={}})
- vm.runInContext(['arb-data','arbitration'].map(n=>fs.readFileSync('ui/'+n+'.js','utf8')).join('\n'),scope)
+ vm.runInContext(['arb-data','arbitration'].map(n=>fs.readFileSync(path.join(root, 'ui', n+'.js'),'utf8')).join('\n'),scope)
  scope.drawArbList()
  assert.equal(nodes.arbPage.textContent,'1 / 3')
  assert.equal(nodes.arbRows.innerHTML.match(/<tr /g).length,10)

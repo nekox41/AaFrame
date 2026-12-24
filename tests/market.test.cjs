@@ -1,7 +1,9 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
 const test=require('node:test'),assert=require('node:assert/strict')
 const {EventEmitter}=require('node:events'),fs=require('node:fs'),vm=require('node:vm')
 const mod={}
-vm.runInNewContext(fs.readFileSync('wm-worker.cjs','utf8'),{module:mod,require:id=>id==='ws'?null:require(id),AbortSignal,setTimeout,clearTimeout})
+vm.runInNewContext(fs.readFileSync(path.join(root, 'worker', 'wm-worker.cjs'),'utf8'),{module:mod,require:id=>id==='ws'?null:require(id),AbortSignal,setTimeout,clearTimeout})
 test('account login, private orders, status acknowledgement, expiration',async()=>{
  let socket,auth,expired=false
  class Socket extends EventEmitter{
@@ -36,13 +38,13 @@ test('account login, private orders, status acknowledgement, expiration',async()
  assert.equal((await run({action:'orders'})).connected,false)
 })
 test('market is first in trading and no fake listings remain',()=>{
- const desk=fs.readFileSync('ui/desk.js','utf8')
+ const desk=fs.readFileSync(path.join(root, 'ui', 'desk.js'),'utf8')
  assert.match(desk,/4,7,5,6,8/)
  assert.doesNotMatch(desk,/Wisp Prime 套装/)
 })
 test('market search finds localized and English names without network calls',()=>{
  const ctx=vm.createContext({setInterval(){}})
- const search=vm.runInContext(['wm-items','market-home'].map(p=>fs.readFileSync('ui/'+p+'.js','utf8')).join('\n')+'\nwmHome.search',ctx)
+ const search=vm.runInContext(['wm-items','market-home'].map(p=>fs.readFileSync(path.join(root, 'ui', p+'.js'),'utf8')).join('\n')+'\nwmHome.search',ctx)
  assert.equal(search('保障 史特').length,0)
  assert.equal(search('保障 双枪')[0],search('secura dual cestra')[0])
  assert.ok(search('akjagara_prime_barrel').length)
@@ -75,7 +77,7 @@ test('private writes are restricted to fetched order IDs and valid quantities',a
  await run({action:'logout'})
 })
 test('price priority respects online competition, rank and direction limits',()=>{
- const {price,position,groups}=require('./ui/wm-orders')
+ const {price,position,groups}=require(path.join(root, 'ui', 'wm-orders'))
  assert.deepEqual(groups(['mod','melee']),['MOD','近战'])
  for(const type of ['sell','buy']){
   const sell=type==='sell'
@@ -89,7 +91,7 @@ test('price priority respects online competition, rank and direction limits',()=
  }
 })
 test('ingame has priority over site presence and prevents pointless repricing',()=>{
- const {compare,position,price}=require('./ui/wm-orders')
+ const {compare,position,price}=require(path.join(root, 'ui', 'wm-orders'))
  for(const type of ['buy','sell']){
   const order=(status,platinum)=>({user:{status,id:status},id:status,itemId:'item',type,visible:true,platinum})
   const own=order('online',20),inGame=order('ingame',type==='sell'?40:10)
@@ -126,7 +128,7 @@ test('pin writes require a live ingame status and a visible order',async()=>{
  assert.equal(writes,1)
 })
 test('pin and default limit ignore site-only and offline quotes at any price',()=>{
- const {position,price}=require('./ui/wm-orders')
+ const {position,price}=require(path.join(root, 'ui', 'wm-orders'))
  for(const type of ['sell','buy']){
   const sell=type==='sell'
   const quote=(id,status,platinum)=>({id,type,itemId:'item',visible:true,user:{id,status},platinum})
@@ -142,7 +144,7 @@ test('pin and default limit ignore site-only and offline quotes at any price',()
  }
 })
 test('market quote preview caps each side independently without truncating rank',()=>{
- const {quotes,position,price}=require('./ui/wm-orders')
+ const {quotes,position,price}=require(path.join(root, 'ui', 'wm-orders'))
  for(const type of ['sell','buy']){
   const make=(id,status,platinum)=>({id,user:{id,status},visible:true,type,itemId:'a',platinum})
   const others=[make('away','offline',1),make('site','online',2)]

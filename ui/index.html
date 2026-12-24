@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="theme.js"></script><link rel="stylesheet" href="theme.css"><title>Aa · Warframe</title><link rel="stylesheet" href="style.css">
 <body><aside><div class="brand"><img src="logo.png"><div>Aa’s <em>Tools</em><small>WARFRAME</small></div></div><nav id="nav"></nav><button id="modelStatus" aria-haspopup="dialog"><i></i>模型 <b>检测中</b></button><button id="stockStatus" aria-haspopup="dialog">内存 未同步</button></aside>
-<main><header><strong id="title"></strong><input id="search" placeholder="搜索功能或物品…" type="search"><kbd>Ctrl K</kbd><span id="clock"></span><button id="theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M21 14A9 9 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z"/></svg></button><div id="wmControl"><button id="wmStatus" aria-expanded="false">WM · 登录</button><div id="wmMenu" hidden></div></div><button id="profileBtn" data-go="10" aria-label="个人资料">个人资料</button></header>
+<main><header><strong id="title"></strong><input id="search" placeholder="搜索功能或物品…" type="search"><kbd>Ctrl K</kbd><span id="clock"></span><button id="theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M21 14A9 9 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z"/></svg></button><div id="wmControl"><button id="wmStatus" aria-expanded="false">WM · 登录</button><div id="wmMenu" hidden></div></div><button id="profileBtn" hidden data-go="10" aria-label="个人资料">个人资料</button></header>
 <div id="results" hidden></div><div class="row" id="relicActions" hidden><select id="guideEra"><option value="Lith">古纪</option><option value="Meso">前纪</option><option value="Neo">中纪</option><option value="Axi">后纪</option><option value="Requiem">安魂</option></select><button id="guideShow" disabled>遗物推荐</button><button id="guideRefine" disabled>精炼推荐</button><button id="run" value="refinement">识别精炼界面</button><span id="info"></span></div><div id="page"></div>
 <section id="rounds" hidden>
 <div class="bar"><h2>奖励统计</h2><label><input type="checkbox" id="auto"> 自动记录</label></div>
@@ -36,8 +36,16 @@
  <div class="syncBody">
  <div class="bar"><strong id="stockSummary"></strong><button id="viewStock" class="link">查看库存 →</button></div>
  <div class="tabs"><button data-stock-mode="memory">内存同步</button><button data-stock-mode="auto">自动同步</button><button data-stock-mode="manual">选择文件</button></div>
- <div class="syncWarning"><strong>库存同步风险提示</strong><p>从游戏内存同步需要读取正在运行的 Warframe.x64.exe 进程内存，以提取当前登录会话的临时凭据并请求官方库存接口；不会读取或保存你的密码，也不会保存会话凭据。此类内存读取可能违反游戏服务条款并导致账号处罚，也可能受游戏更新、权限或反作弊机制影响而失败。</p><p>自动同步和文件导入会读取本机库存 JSON。库存快照可能包含账号与物品信息，请仅同步属于当前账号的可信来源，勿分享原始文件；同步成功后会替换本机库存快照。</p><p>请自行评估并承担风险。每次同步前都必须重新完整阅读以上说明，满 3 秒后勾选同意才可继续。</p></div>
- <div id="memorySource"><p>读取当前登录的 Warframe.x64.exe 会话信息（集成 warframe-api-helper 的内存扫描思路），直接请求官方库存接口；本机只保留整理后的物品快照。请先启动游戏并登录要同步的账号。</p><p>扫描期间请勿关闭游戏；首次读取后会在本次游戏进程生命周期内缓存会话凭据，游戏退出后自动失效。</p></div>
+ <div class="syncWarning">
+  <strong>同步前请了解风险</strong>
+  <ul>
+   <li><b>账号风险</b>　读取游戏内存可能违反服务条款并导致账号处罚。游戏更新、权限限制或反作弊机制也可能使同步失败。</li>
+   <li><b>只读访问</b>　仅读取本机 Warframe.x64.exe 的临时会话凭据，用于请求官方库存接口。凭据不写入磁盘，游戏退出后失效。不会读取或保存密码。</li>
+   <li><b>本地数据</b>　自动同步和文件导入仅在本机解析并覆盖库存快照。原始文件可能含账号信息，请仅使用自己账号的可信文件，切勿分享。</li>
+   <li><b>本人确认</b>　请自行评估并承担风险。每次同步前须阅读满 3 秒并手动勾选同意。</li>
+  </ul>
+ </div>
+ <div id="memorySource"><p>请先启动游戏并登录目标账号，扫描期间请勿关闭游戏。</p></div>
  <div id="autoSource"><p>启用后每 5 秒检查本机 Inbox、WFHelper 已有导出目录及自定义目录，按修改时间读取最新的 inventory.json。可随时停止，每次重新打开本窗口都需重新阅读风险说明并同意。</p><code><span id="stockPath"></span>\Inbox</code></div>
  <div id="manualSource"><p>手动导入后停止监看其他来源，避免覆盖所选库存。</p><button id="chooseStock">选择库存 JSON</button><input type="file" accept=".json,application/json" id="jsonFile" hidden></div>
  <label id="stockConsent"><input type="checkbox" id="riskAccepted" disabled><span id="consentText">请先完整阅读风险说明（3 秒后可同意）</span></label><p id="stockNote" role="status"></p><div class="bar"><span class="source">仅本地保存 · 不上传库存</span><button id="scanStock" class="pink">从游戏内存同步</button></div>

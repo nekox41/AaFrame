@@ -30,7 +30,7 @@ function renderProfile(doc){
  <div class="pfBody"><article><div class="bar"><h2>装备使用率</h2><select id="pfGroup" aria-label="装备类别">${groups.map(g=>'<option>'+safe(g)+'</option>').join('')}</select></div><div id="pfGear"></div></article>
  <article><div class="bar"><h2>敌人击杀</h2><b>${kills.length?fmt(kills.reduce((a,x)=>a+x.kills,0)):'—'}</b></div>
  <input type="search" id="pfSearch" placeholder="搜索敌人"><div id="pfKills"></div></article></div>
- <small>${safe(stockLabel())}　·　v0.2.20</small></div>`
+ <small>${safe(stockLabel())}　·　v0.2.21</small></div>`
  $('pfSync').onclick=openStock
  $('pfGroup').hidden=!usage.length
  $('pfSearch').hidden=!kills.length

@@ -1,5 +1,7 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
 const test=require('node:test'),assert=require('node:assert/strict')
-const {threshold,calculate}=require('./ui/mastery.js')
+const {threshold,calculate}=require(path.join(root, 'ui', 'mastery.js'))
 const data={gear:[{id:'a',name:'A',zh:'甲',parts:{Part:2},cap:30,rate:200}],relics:{'Lith A1 Intact':{Part:.5}}}
 const items=[{name:'Lith A1 Intact',category:'relics',count:3}]
 test('rank thresholds include legendary ranks',()=>{

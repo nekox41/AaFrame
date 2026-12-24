@@ -3,7 +3,7 @@
 #wmStatus:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}
 #wmStatus[data-status=online]:before{background:#24ae85}
 #wmStatus[data-status=ingame]:before{background:#9380ec}
-#wmMenu{position:absolute;right:0;top:calc(100% + 7px);padding:7px;background:var(--popup);border:1px solid var(--line);box-shadow:0 12px 38px #20102924;border-radius:13px;width:190px;max-height:calc(100vh - 110px);overflow:auto;z-index:15}
+#wmMenu{position:absolute;right:0;top:calc(100% + 7px);padding:7px;background:var(--popup);border:1px solid var(--line);box-shadow:var(--shadowPop);border-radius:13px;width:190px;max-height:calc(100vh - 110px);overflow:auto;z-index:15}
 #wmMenu:not([hidden]){display:grid;gap:6px}
 #wmMenu b{padding:8px 12px;overflow-wrap:anywhere}
 #wmMenu button{display:flex;align-items:center;justify-content:flex-start;gap:11px;box-sizing:border-box;width:100%;min-height:40px;padding:8px 13px;margin:0;background:transparent;border:1px solid transparent;border-radius:10px}
@@ -33,7 +33,7 @@
 .wmTabs button[aria-pressed=true],.wmProduct button[aria-pressed=true],.wmFinder button.focus{background:var(--active);color:var(--rose);border-color:var(--rose)}
 .wmFinder{position:relative;flex:1;max-width:490px;margin-left:auto;min-width:230px}
 #wmFind{width:100%}
-#wmHits{position:absolute;top:calc(100% + 6px);width:100%;z-index:8;background:var(--popup);max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:13px;padding:6px;box-shadow:0 16px 45px #20102930}
+#wmHits{position:absolute;top:calc(100% + 6px);width:100%;z-index:8;background:var(--popup);max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:13px;padding:6px;box-shadow:var(--shadowPop)}
 #wmHits button{width:100%;text-align:left}
 #wmHits img,.wmOffer>img{width:40px;height:40px;object-fit:contain}
 #wmLive{font-size:12px;color:var(--rose)}
@@ -45,7 +45,7 @@
 .wmColumns h2{display:flex;align-items:center;gap:10px;color:var(--rose)}
 .wmColumns article+article h2{color:#299888}
 .wmStream{max-height:calc(100vh - 315px);min-height:180px;overflow:auto}
-.wmStream .wmOffer{background:transparent;border:0;border-radius:0;border-bottom:1px solid var(--line);width:100%;text-align:left;padding:10px 5px}
+.wmStream .wmOffer{background:transparent;border:0;border-radius:9px;border-bottom:1px solid var(--line);width:100%;text-align:left;padding:10px 5px}
 .wmStream .wmOffer:hover{background:var(--active);border-radius:9px}
 .wmOffer span{overflow-wrap:anywhere;min-width:0}
 .wmOffer span:last-child{margin-left:auto;white-space:nowrap;text-align:right;flex:none}
@@ -143,3 +143,7 @@
 #wmEvents div{padding:9px 4px;border-top:1px solid color-mix(in srgb,currentColor 10%,transparent)}
 #wmEvents time{display:block;color:var(--muted);font-variant-numeric:tabular-nums}
 @media(max-width:900px){.wmLayout{grid-template-columns:1fr}}
+
+.wmCard.listed>button{box-shadow:inset 0 1px 0 var(--surfaceHi),var(--shadowCard)}
+.wmCard.listed>button:hover{box-shadow:inset 0 1px 0 var(--surfaceHi),0 0 0 2px var(--focusRing)}
+.wmOffer strong,.wmCard strong,.wmReview input,#wmEvents time{font-variant-numeric:tabular-nums}

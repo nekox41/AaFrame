@@ -12,12 +12,14 @@ strong{font-size:clamp(13px,6.4cqw,18px);line-height:1.24;display:-webkit-box;-w
 .metric{display:flex;gap:4px;align-items:center;justify-content:center;flex:1;min-width:0;height:41px;border:1px solid var(--line);border-radius:11px;background:color-mix(in srgb,var(--surface) 60%,transparent)}
 .metric img{height:clamp(18px,10cqw,29px);width:clamp(18px,10cqw,29px);object-fit:contain;filter:drop-shadow(0 1px 1px #24112060)}
 .metric b{font-size:clamp(14px,8cqw,22px)}
+strong,.metric b{text-shadow:0 1px 3px #11081a88}
+[data-theme=light] :is(strong,.metric b){text-shadow:0 1px 2px #ffffffbf}
 .best{color:var(--rose);background:color-mix(in srgb,var(--active) 85%,transparent);border-color:var(--rose)}
-.best:after{content:'最高';font-size:11px;font-weight:700}
+.best:after{content:'最高';font-size:11px;font-weight:700;line-height:1.5;padding:0 4px;border-radius:5px;color:var(--onPrimary);background:var(--rose)}
 blockquote{margin:0;border-left:3px solid var(--tone);padding-left:8px;font-size:clamp(10px,5cqw,12px);line-height:16px;color:var(--muted);white-space:nowrap}
 .note{font-size:14px;font-weight:600;color:var(--rose)}
 .pick{outline:2px solid var(--rose);outline-offset:-2px}
-@container (max-width:225px){.best:after{content:'★'}.metric{gap:2px}.values{gap:4px}}
+@container (max-width:225px){.best:after{content:'★';padding:0 2px}.metric{gap:2px}.values{gap:4px}}
 @media(max-height:132px){section{padding:6px 9px}.metric{height:30px}strong{font-size:13px}blockquote{line-height:13px}}
 </style>
 <body><script>

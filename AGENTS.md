@@ -22,8 +22,8 @@
 - `upstream/ui/inventory.js`：受保护逻辑为 `stockGate`、`consentReady`、`resetConsent`、`updateStock` 的禁用/倒计时判定、`openStock`、`syncAfterConsent`、`syncStock` 的 `approved` 守卫、模式切换时的 `resetConsent`、文件选择时的同意检查。
 - `upstream/ui/index.html`：受保护节点为 `#stockDialog`、三枚 `[data-stock-mode]`、`.syncWarning` 风险说明、`#memorySource`、`#riskAccepted`（初始必须为 `disabled`）、`#consentText`、`#scanStock`，以及 `stock-consent.js` 必须先于 `inventory.js` 加载。
 - `upstream/ui/world.css`：保留 `#stockConsent`、`#riskAccepted:disabled`、`#consentText` 与库存弹窗滚动规则。
-- `upstream/inventory.test.cjs`、`upstream/stock-consent.test.cjs`：不得删除、跳过、放宽断言或修改测试来掩盖回归。
-- `upstream/PORT.md` 的“库存同步”章节、`upstream/REFERENCES.md` 的集成来源记录、`upstream/README.md` 的“相关项目”条目，以及本文件和 `upstream/AGENTS.md`。
+- `upstream/tests/inventory.test.cjs`、`upstream/tests/stock-consent.test.cjs`：不得删除、跳过、放宽断言或修改测试来掩盖回归。
+- `upstream/docs/PORT.md` 的“库存同步”章节、`upstream/docs/REFERENCES.md` 的集成来源记录、`upstream/README.md` 的“相关项目”条目，以及本文件和 `upstream/AGENTS.md`。
 
 ## 不得破坏的行为约束
 
@@ -58,9 +58,9 @@
    - 官方接口主机、路径、方法、请求头、参数顺序或状态码语义变化：更新 `INVENTORY_HOSTS`、`curl_inventory`、`fetch_inventory_with_session`。新增认证头仍必须通过 curl 标准输入配置传递，不得进入命令行或日志。
    - 响应大小、超时、重试策略或 JSON 库存字段变化：更新 `LIMIT`、curl 参数、`fetch_inventory_from_memory` 与 `normalize` 的字段列表。
 5. 检查前端保护是否被上游改动波及：`index.html`、`inventory.js` 的 3 秒门槛、同意后置条件和模式切换重置必须完整保留；如果上游新增来源，也必须接入同一同意门槛。
-6. 更新 `upstream/REFERENCES.md` 中的核对提交，并更新本文件与 `upstream/AGENTS.md` 的“当前核对提交”。
-7. 运行前端回归：在 `upstream/` 执行 `node --test activities.test.cjs arbitration.test.cjs bridge.test.cjs world.test.cjs stock-consent.test.cjs inventory.test.cjs`，全部通过才继续。
-8. 运行桌面构建：执行 `powershell -NoProfile -File .\build.ps1`（不要直接在含单引号的路径中调用 Cargo，GNU 链接器参数会被引号破坏；该脚本会复制到临时目录构建）。确认 Rust 测试全部非忽略项通过、生成新的 `target/model/aa-warframe.exe`。
+6. 更新 `upstream/docs/REFERENCES.md` 中的核对提交，并更新本文件与 `upstream/AGENTS.md` 的“当前核对提交”。
+7. 运行前端回归：在 `upstream/` 执行 `node --test tests/*.test.cjs`，全部通过才继续。
+8. 运行桌面构建：执行 `powershell -NoProfile -File .\scripts\build.ps1`（不要直接在含单引号的路径中调用 Cargo，GNU 链接器参数会被引号破坏；该脚本会复制到临时目录构建）。确认 Rust 测试全部非忽略项通过、生成新的 `target/model/aa-warframe.exe`。
 9. 人工验收（需要已登录游戏）：打开库存同步，确认风险说明可见、倒计时期间复选框和按钮均禁用、满 3 秒后复选框才可用且仍需手动勾选；执行内存同步，确认快照显示“游戏内存”且本机目录中没有认证查询串或原始响应副文件。
 10. 汇总改动时逐项列出移植的上游提交、修改的受保护符号、测试结果和未完成的实机验证；不得声称未执行的游戏内验证已经通过。
 
@@ -86,7 +86,7 @@ git -C $helper diff "$old" "$new" -- README.md main.cpp .gitmodules LICENSE
 
 ```powershell
 Set-Location 'D:\Codes\Aa''s Warframe Tools\upstream'
-node --test activities.test.cjs arbitration.test.cjs bridge.test.cjs world.test.cjs stock-consent.test.cjs inventory.test.cjs
-powershell -NoProfile -File .\build.ps1
+node --test tests/*.test.cjs
+powershell -NoProfile -File .\scripts\build.ps1
 Get-Item .\target\model\aa-warframe.exe | Select-Object Length, LastWriteTime
 ```

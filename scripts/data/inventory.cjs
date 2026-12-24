@@ -24,5 +24,5 @@ const partial=new Set(['方法|SetNewRelicScreenshot','方法|GetRelicWindowData
 for(const [key,sites] of [...entries].sort(([a],[b])=>a.localeCompare(b,'en'))){
  rows.push('|'+key+'|'+(partial.has(key)?'部分接入':'待核验')+'|'+[...sites].sort().join('<br>')+'|')
 }
-fs.writeFileSync(path.join(__dirname,'COMPATIBILITY.md'),rows.join('\n')+'\n')
+fs.writeFileSync(path.resolve(__dirname, '../..', 'docs', 'COMPATIBILITY.md'),rows.join('\n')+'\n')
 console.log(rows[2])

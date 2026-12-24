@@ -1,6 +1,8 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs')
-const {calculate}=require('./ui/planning')
-const data=JSON.parse(fs.readFileSync('ui/planning-data.js','utf8').split('planningData=')[1])
+const {calculate}=require(path.join(root, 'ui', 'planning'))
+const data=JSON.parse(fs.readFileSync(path.join(root, 'ui', 'planning-data.js'),'utf8').split('planningData=')[1])
 test('component stock offsets crafting and blueprints do not replace components',()=>{
  const calc=category=>calculate([{name:'Ash Prime Neuroptics',category,count:1}],data,['Ash Prime'])
  const amount=(category,name)=>calc(category).find(x=>x.name===name).need
@@ -27,7 +29,7 @@ test('sidebar switches scope and falls back to remaining targets on removal',()=
   window:{addEventListener(){}},innerHeight:840,scrollY:0,openStock(){},icon:()=>'',safe:String,
   stockGrid:{capacity:()=>({size:100,height:170})},
   $:id=>nodes[id]??={value:'',selectedIndex:0,style:{setProperty(){}},querySelector:()=>scroll,getBoundingClientRect:()=>({top:180})}})
- vm.runInContext(fs.readFileSync('ui/planning.js','utf8')+'\nplanner.render({items:[]},true)',ctx)
+ vm.runInContext(fs.readFileSync(path.join(root, 'ui', 'planning.js'),'utf8')+'\nplanner.render({items:[]},true)',ctx)
  const click=dataset=>nodes.planTargets.onclick({target:{closest:()=>({dataset})}})
  const list=()=>nodes.stockGrid.innerHTML
  assert.match(list(),/Paris Prime Grip/)

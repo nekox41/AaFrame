@@ -1,3 +1,5 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
 const assert=require('node:assert/strict')
 const nodes=new Map()
 global.document={getElementById(id){
@@ -6,7 +8,7 @@ global.document={getElementById(id){
 },createElement:()=>({})}
 let response={replacements:['Forma Blueprint','Paris Prime'],labels:['福马蓝图','帕里斯 Prime']}
 global.window={__TAURI__:{event:{listen(){}},core:{invoke:async()=>response}}}
-require('./ui/app.js')
+require(path.join(root, 'ui', 'app.js'))
 const p=window.plugin.get()
 function read(){let value;p.GetRelicWindowData(false,(...args)=>value=args);return value}
 async function test(){

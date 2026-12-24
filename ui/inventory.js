@@ -18,15 +18,34 @@ function resetConsent(message){
  stockGate.arm()
  if(message)stock.message=message
 }
+let searchSnapshot=null
 function updateStock(){
  const ready=!!stock.snapshot
  $('stockStatus').classList.toggle('synced',ready)
  $('stockStatus').innerHTML='<i></i>内存 <b>'+(ready?'已同步':'未同步')+'</b>'
  $('stockStatus').title=stockLabel()
- document.querySelectorAll('#nav [data-go]').forEach(b=>{
-  b.classList.toggle('locked',locked(b.dataset.go))
-  b.title=locked(b.dataset.go)?'需要先同步库存':''
+ document.querySelectorAll('#nav [data-go]').forEach(b=>{b.hidden=locked(b.dataset.go)})
+ document.querySelectorAll('#nav [data-nav-group]').forEach(group=>{
+  let item=group.nextElementSibling
+  while(item?.dataset.go!==undefined&&item.hidden)item=item.nextElementSibling
+  group.hidden=item?.dataset.go===undefined
  })
+ const menu=$('planMenu')
+ if(menu){
+  if(!ready)menu.hidden=true
+  if(menu.firstElementChild)menu.firstElementChild.hidden=locked(12)
+ }
+ const profileButton=$('profileBtn')
+ if(profileButton){
+  profileButton.hidden=!ready
+  profileButton.textContent=stock.snapshot?.profile?.displayName||'个人资料'
+  profileButton.title=profileButton.textContent
+ }
+ if(searchSnapshot!==stock.snapshot){
+  searchSnapshot=stock.snapshot
+  const search=$('search')
+  if(search?.value)search.oninput?.()
+ }
  $('stockSummary').textContent=stockLabel()
  $('stockNote').textContent=stock.message
  const gateReady=stockGate.isReady()
@@ -110,17 +129,12 @@ function acceptStock(doc){
  if(mastery)doc={...doc,mastery,items:doc.items.filter(x=>x.category!=="mastery")}
  const profile=doc.items.find(x=>x.category==='profile')
  if(profile)doc={...doc,profile,items:doc.items.filter(x=>x.category!=='profile')}
- const button=$('profileBtn')
- if(button){
-  button.textContent=profile?.displayName||'个人资料'
-  button.title=button.textContent
- }
  stock.snapshot=doc
+ updateStock()
  setGuideSnapshot(doc)
  stock.last=doc.updated
  stock.message='库存已同步，数据保存在本机。'
  if(inventoryTabs.has(current))renderInventory(current)
- if($('search').value)$('search').oninput()
 }
 function renderInventory(i){
  const doc=stock.snapshot

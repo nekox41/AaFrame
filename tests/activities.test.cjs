@@ -1,5 +1,7 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict')
-const {tents,challenges,studyHtml,bountyHtml,period,ayaHtml,bountyRows,stageDrops,rewardDetail}=vm.runInNewContext(['rotation-data','jobs','drop-data','activities','world'].map(f=>fs.readFileSync('ui/'+f+'.js','utf8')).join('\n')+';({tents,challenges,studyHtml,bountyHtml,period,ayaHtml,bountyRows,stageDrops,rewardDetail})',{setInterval(){}})
+const {tents,challenges,studyHtml,bountyHtml,period,ayaHtml,bountyRows,stageDrops,rewardDetail}=vm.runInNewContext(['rotation-data','jobs','drop-data','activities','world'].map(f=>fs.readFileSync(path.join(root, 'ui', f+'.js'),'utf8')).join('\n')+';({tents,challenges,studyHtml,bountyHtml,period,ayaHtml,bountyRows,stageDrops,rewardDetail})',{setInterval(){}})
 const monday=Date.parse('2026-12-21T00:00Z')
 assert.notEqual(period(monday-1,false),period(monday,false))
 assert.equal(period(monday+6*86400000,false),period(monday,false))

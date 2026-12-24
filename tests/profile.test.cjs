@@ -1,5 +1,7 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
 const test=require('node:test'),assert=require('node:assert/strict')
-const stats=require('./ui/profile')
+const stats=require(path.join(root, 'ui', 'profile'))
 test('usage is relative to the equipment category and enemy counters are sorted',()=>{
  const gear=['a','b','c'].map(id=>({id,group:id==='c'?'战甲':'近战'}))
  const {usage,kills}=stats({Weapons:[{type:'a',equipTime:1},{type:'b',equipTime:3},{type:'c',equipTime:10}],Enemies:[{type:'x',kills:0},{type:'y',kills:13}]},gear,{y:'测试'})

@@ -1,8 +1,9 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '..')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
-const path=require('node:path')
 const test=require('node:test')
-const {createReadGate}=require('./ui/stock-consent.js')
+const {createReadGate}=require(path.join(root, 'ui', 'stock-consent.js'))
 
 test('risk reading gate stays closed for the full 3 seconds',()=>{
  let now=1000
@@ -41,7 +42,7 @@ test('arming again always requires a fresh reading period',()=>{
 })
 
 test('stock dialog starts with consent disabled and loads the gate first',()=>{
- const html=fs.readFileSync(path.join(__dirname,'ui','index.html'),'utf8')
+ const html=fs.readFileSync(path.join(root,'ui','index.html'),'utf8')
  assert.match(html,/<input type="checkbox" id="riskAccepted" disabled>/)
  assert.ok(html.indexOf('src="stock-consent.js"')>=0)
  assert.ok(html.indexOf('src="stock-consent.js"')<html.indexOf('src="inventory.js"'))

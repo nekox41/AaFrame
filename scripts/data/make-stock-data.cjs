@@ -1,7 +1,9 @@
+const path = require('node:path')
+const root = path.resolve(__dirname, '../..')
 // @wfcd/items 1.1276.74 extracted as for make-mastery-data.cjs
-const fs=require('fs'),read=n=>require('./target/catalog/package/data/json/'+n+'.json')
+const fs=require('fs'),read=n=>require('../../target/catalog/package/data/json/'+n+'.json')
 const zh=read('i18n/zh'),out={},parents={}
-const data=JSON.parse(fs.readFileSync('ui/mastery-data.js','utf8').slice('const masteryData='.length))
+const data=JSON.parse(fs.readFileSync(path.join(root, 'ui', 'mastery-data.js'),'utf8').slice('const masteryData='.length))
 function add(cat,x,name,label,group='',img=x.imageName){
  const values=[name,label||name,group,img||'']
  for(const key of [name,x.uniqueName.split('/').pop(),label].filter(Boolean))out[cat+'|'+key]=values
@@ -25,4 +27,4 @@ for(const x of read('Components')){
   if(name!==parent.name+' Blueprint')add(cat,{...x,uniqueName:x.uniqueName+'Blueprint'},name+' Blueprint',name+' Blueprint','Prime',x.imageName)
  }
 }
-fs.writeFileSync('ui/stock-data.js','const stockData='+JSON.stringify(out)+'\n')
+fs.writeFileSync(path.join(root, 'ui', 'stock-data.js'),'const stockData='+JSON.stringify(out)+'\n')
