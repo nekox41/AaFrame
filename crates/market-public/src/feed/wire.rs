@@ -46,13 +46,12 @@ fn connect(
     let s = stream?;
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
     s.set_write_timeout(Some(Duration::from_secs(3))).ok()?;
-    let control = s.try_clone().ok()?;
     {
         let mut state = lock(shared);
         if !state.active(generation) {
             return None;
         }
-        state.stream = Some(control.try_clone().ok()?);
+        state.stream = Some(s.try_clone().ok()?);
     }
     let config = WebSocketConfig::default()
         .max_message_size(Some(1024 * 1024))
@@ -68,9 +67,6 @@ fn connect(
     {
         return None;
     }
-    control
-        .set_read_timeout(Some(Duration::from_millis(150)))
-        .ok()?;
     Some(ws)
 }
 
@@ -83,6 +79,17 @@ pub(super) fn session(shared: &Shared, generation: u64, url: &str, ack: Duration
     }
     let id = uuid::Uuid::new_v4().to_string();
     if ws.send(Message::Text(json!({"id":id,"route":"@wfm|cmd/subscribe/newOrders","payload":{"platform":"pc","crossplay":true}}).to_string().into())).is_err() {return false;}
+    // Keep connect, TLS handshake and the initial write blocking and bounded.
+    // Drive reads on the *actual* websocket nonblocking: an idle deadline
+    // must not depend on when the OS times out a read on a duplicated handle.
+    let socket = match ws.get_ref() {
+        MaybeTlsStream::Plain(s) => s,
+        MaybeTlsStream::NativeTls(tls) => tls.get_ref(),
+        _ => return false,
+    };
+    if socket.set_nonblocking(true).is_err() {
+        return false;
+    }
     let deadline = Instant::now() + ack;
     let mut ready = false;
     loop {
@@ -111,20 +118,35 @@ pub(super) fn session(shared: &Shared, generation: u64, url: &str, ack: Duration
                     _ => {}
                 }
             }
-            Ok(Message::Ping(_)) => {
-                if ws.flush().is_err() {
-                    break;
-                }
-            }
+            Ok(Message::Ping(_)) => match ws.flush() {
+                Ok(()) => {}
+                Err(Error::Io(e)) if e.kind() == io::ErrorKind::WouldBlock => {}
+                Err(_) => break,
+            },
             Ok(Message::Close(_)) => break,
             Ok(_) => {}
-            Err(Error::Io(e))
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::WouldBlock
-                        | io::ErrorKind::TimedOut
-                        | io::ErrorKind::Interrupted
-                ) => {}
+            Err(Error::Io(e)) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(Error::Io(e)) if e.kind() == io::ErrorKind::WouldBlock => {
+                let mut state = lock(shared);
+                if !state.active(generation) {
+                    break;
+                }
+                let mut next = state
+                    .until
+                    .expect("active subscription has an idle deadline");
+                if !ready {
+                    next = next.min(deadline);
+                }
+                let wait = next
+                    .saturating_duration_since(Instant::now())
+                    .min(Duration::from_millis(50));
+                // Avoid spinning on a quiet socket. A pause or shutdown wakes
+                // this condition immediately; deadline checks require no I/O.
+                let _wait = shared
+                    .1
+                    .wait_timeout(state, wait)
+                    .unwrap_or_else(|poison| poison.into_inner());
+            }
             Err(_) => break,
         }
     }

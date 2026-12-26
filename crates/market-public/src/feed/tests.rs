@@ -123,6 +123,27 @@ fn reconnect_resubscribes_once_and_drops_replayed_ids() {
     s.join().unwrap();
 }
 
+fn assert_peer_closed(socket: &mut tungstenite::WebSocket<TcpStream>) {
+    // A socket timeout only proves silence, not that the feed closed.
+    match socket.read() {
+        Ok(Message::Close(_))
+        | Err(tungstenite::Error::ConnectionClosed)
+        | Err(tungstenite::Error::AlreadyClosed)
+        | Err(tungstenite::Error::Protocol(
+            tungstenite::error::ProtocolError::ResetWithoutClosingHandshake,
+        )) => {}
+        Err(tungstenite::Error::Io(e))
+            if matches!(
+                e.kind(),
+                io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::ConnectionAborted
+                    | io::ErrorKind::UnexpectedEof
+                    | io::ErrorKind::BrokenPipe
+            ) => {}
+        other => panic!("expected peer closure, not silence: {other:?}"),
+    }
+}
+
 #[test]
 fn paused_and_idle_connections_cancel_and_stop_without_late_delivery() {
     let (listener, url) = server();
@@ -132,7 +153,7 @@ fn paused_and_idle_connections_cancel_and_stop_without_late_delivery() {
             let mut a = connect_server(&listener);
             event(&mut a, item, 5);
             tx.send("ready").unwrap();
-            assert!(a.read().is_err());
+            assert_peer_closed(&mut a);
             tx.send("closed").unwrap();
         }
     });
