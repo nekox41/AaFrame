@@ -18,7 +18,7 @@
 
 ### 使用系统环境
 
-编译使用 Rust stable-gnu、GCC、windres、Node.js 和本地 OCR 源目录（默认 D:/Codes/AlecaFrame_ZH，可用 AA_OCR_ROOT 指定）。scripts/pack-ocr.ps1 将 PP-OCRv6 tiny、便携 Python、Node.js、识别服务和翻译表打包到 target/model/runtime。保留整个 target/model 目录即可在已安装 WebView2 的 Windows 上启动。设置 AA_OCR_ROOT 会优先使用该目录。侧栏读取推理进程状态，点击可重新加载。诊断日志位于临时目录 aa-warframe。
+编译使用 Rust stable-gnu、GCC、windres 和开发用 Node.js。按 [原生 OCR 打包说明](NATIVE-OCR-PACKAGING.md) 准备两份固定版本资源，使用 build.ps1 的 -NativeSourceZip、-OrtWheel 参数（或 AA_NATIVE_OCR_ZIP、AA_ORT_WHEEL）。新版本默认从 exe 旁的 runtime/ocr-native 加载已验证的 ORT CPU 库和模型，Windows 需要官方 VC++ x64 运行库和 WebView2。侧栏读取同一个后台识别工作线程的状态，空闲时可重新加载会话。旧 Python/本地 HTTP OCR 不进入新候选；仅显式设置 AA_OCR_BACKEND=legacy、AA_OCR_ROOT=旧版公开运行目录时供开发对照。诊断日志位于 LOCALAPPDATA/AaWarframe/app.log。
 
 粘贴 PNG/JPEG 路径后点击开始识别。留空时请在三秒内切回游戏。勾选自动识别后跟读当前用户 Warframe/EE.log 的新增行，匹配 Got rewards 后延迟 650 毫秒请求前台截图。成功后显示 12 秒置顶窗。精炼和紫卡仅展示服务返回数据。
 
@@ -30,9 +30,9 @@
 
 ## 开发验证
 
-- powershell -NoProfile -File .\scripts\build.ps1
+- powershell -NoProfile -File .\scripts\build.ps1 -NativeSourceZip <旧公开 ZIP> -OrtWheel <官方固定 wheel>
 - node --test tests/*.test.cjs 使用模拟 OCR 验证回调。
-- node scripts/smoke.cjs "截图路径" 启动本机 OCR 服务测试完整奖励画面，测试端口 49872。
+- 新路径用 [原生运行时回放](OCR-RUST-INTEGRATION.md) 在合成图上离线测试。旧 scripts/smoke.cjs 仅用于隔离旧版本对照，不是产品运行入口。
 
 
 ## 总览数据与打卡

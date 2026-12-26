@@ -1,0 +1,13 @@
+{
+  "version": "26.13.1",
+  "source": "https://nodejs.org/dist/v26.13.1/SHASUMS256.txt",
+  "licenseSource": "https://raw.githubusercontent.com/nodejs/node/v26.13.1/LICENSE",
+  "node.exe": {
+    "bytes": 100089160,
+    "sha256": "f5109dc868ec38703ad8f305e0aceece717cb60d4889873f434017af4e96cccb"
+  },
+  "node-LICENSE.txt": {
+    "bytes": 156386,
+    "sha256": "8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c"
+  }
+}
