@@ -1,0 +1,326 @@
+name: AaFrame isolated OCR-only same-machine benchmark
+on:
+  push:
+    branches: [ci/windows-ocr-only-benchmark]
+    paths: ['.github/workflows/windows-ocr-only-benchmark.yml']
+permissions:
+  contents: read
+jobs:
+  ocr-only:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3ff5d8036d7965fc0adc059f5f098a749ad08fbb
+          path: native
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f0bca9481c2a97e97a2bc3583eea1f4b13d62a18
+          path: geometry
+          persist-credentials: false
+      - name: Exact OCR-only geometry overlay (no desktop or marketplace compilation)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD) -ne '3ff5d8036d7965fc0adc059f5f098a749ad08fbb' -or (git -C ../geometry rev-parse HEAD) -ne 'f0bca9481c2a97e97a2bc3583eea1f4b13d62a18') {throw 'Incorrect inputs'}
+          $paths=@('crates/ocr-det/LICENSE-OpenCV-CALIPERS.txt','crates/ocr-det/README.md','crates/ocr-det/src/geometry.rs','crates/ocr-det/src/tests.rs','crates/ocr-det/validation/compare.py','crates/ocr-det/validation/linux-axis-compat.json')
+          foreach ($path in $paths) {
+            Copy-Item -LiteralPath (Join-Path ../geometry $path) -Destination $path -Force
+            git add -- $path
+            if($LASTEXITCODE){throw "Copy error: $path"}
+          }
+          if(@(Compare-Object ($paths|Sort-Object) (@(git diff --cached --name-only)|Sort-Object)).Count){throw 'Unexpected exact overlay file list'}
+          $env:GIT_AUTHOR_DATE='2026-12-26T17:55:00Z'
+          $env:GIT_COMMITTER_DATE=$env:GIT_AUTHOR_DATE
+          git -c user.name='AaFrame isolated verification' -c user.email='ci@localhost' commit -m 'ci-only OCR detector overlay on secure loader'
+          if($LASTEXITCODE){throw 'CI-only local commit failed'}
+          "AA_CANDIDATE_SHA=$(git rev-parse HEAD)" | Add-Content $env:GITHUB_ENV
+          "AA_CANDIDATE_TREE=$(git rev-parse 'HEAD^{tree}')" | Add-Content $env:GITHUB_ENV
+      - name: Prepare pinned models, official wheel and only legacy runtime (no desktop executable)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'aa-ocr-only'
+          $reports=Join-Path $root 'reports'
+          New-Item -ItemType Directory -Path $root,$reports | Out-Null
+          $zip=Join-Path $root 'v0.2.21.zip'
+          $wheel=Join-Path $root 'official.whl'
+          Invoke-WebRequest 'https://github.com/nekox41/AaFrame/releases/download/v0.2.21/AaFrame-v0.2.21-windows-x64.zip' -OutFile $zip
+          Invoke-WebRequest 'https://files.pythonhosted.org/packages/6f/ee/a776ccc71ba54de3739c20c7c815d9695c55db1d08e2b3c621452676c23f/onnxruntime-1.32.0-cp313-cp313-win_amd64.whl' -OutFile $wheel
+          if((Get-FileHash -LiteralPath $zip).Hash -ne 'A306C9B52C4A4AAAE04489607EBEA70207B6DF49EF0B37EF043F387DDE002359' -or (Get-FileHash -LiteralPath $wheel).Hash -ne 'C7F9AA98036BA2A47AA041A4A8C6D0A1F7BFE1BDE44C131DCD15CE334F2F148D'){throw 'Wrong pins'}
+          # Only unpack the hashed public runtime. Do not extract, build, run, or distribute any desktop application.
+          $legacy=Join-Path $root 'legacy'
+          New-Item -ItemType Directory -Path $legacy | Out-Null
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive=[IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $entries=@($archive.Entries|Where-Object {$_.FullName.StartsWith('runtime/',[StringComparison]::Ordinal) -and $_.Name})
+            if(!$entries.Count){throw 'No legacy runtime entries'}
+            foreach($entry in $entries){
+              $name=$entry.FullName.Substring(8)
+              if($name -split '/' | Where-Object {$_ -in @('','..','.') -or $_ -match '[\\:]'}){throw 'Unsafe runtime entry'}
+              $dest=[IO.Path]::GetFullPath((Join-Path $legacy $name))
+              if(!$dest.StartsWith("$legacy\",[StringComparison]::OrdinalIgnoreCase)){throw 'Unsafe runtime path'}
+              $directory=Split-Path -Parent $dest
+              New-Item -ItemType Directory -Path $directory -Force | Out-Null
+              [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$dest,$false)
+            }
+          } finally {$archive.Dispose()}
+          if(!(Test-Path -LiteralPath (Join-Path $legacy 'aa-ocr-server.js'))) {throw 'Legacy OCR entrypoint absent'}
+          $stage=Join-Path $root 'stage'
+          powershell -NoProfile -File ../geometry/scripts/pack-native-ocr.ps1 -SourceZip $zip -OrtWheel $wheel -StageDirectory $stage
+          if($LASTEXITCODE){throw 'OCR-only staging failed'}
+          $ocr=Join-Path $stage 'runtime/ocr-native'
+          if(@(Get-ChildItem -LiteralPath $stage -Recurse -File -Filter '*.exe').Count){throw 'Unexpected executable in OCR asset stage'}
+          $venv=Join-Path $root 'venv'
+          py -3.12 -m venv $venv
+          if($LASTEXITCODE){throw 'Python fixture venv failed'}
+          $py=Join-Path $venv 'Scripts/python.exe'
+          & $py -m pip install Pillow==11.3.0
+          if($LASTEXITCODE){throw 'Fixture dependency failed'}
+          $font=Join-Path $env:WINDIR 'Fonts/msyh.ttc'
+          & $py scripts/ocr-baseline/fixtures.py --output (Join-Path $root 'fixtures') --font $font
+          if($LASTEXITCODE){throw 'Synthetic fixtures failed'}
+          & $py crates/ocr-runtime/tests/prepare.py (Join-Path $root 'fixtures/manifest.json')
+          if($LASTEXITCODE){throw 'Synthetic JPEG failed'}
+          Copy-Item -LiteralPath (Join-Path $root 'fixtures/manifest.json'),(Join-Path $root 'fixtures/native-manifest.json') -Destination $reports
+          @{
+            native='3ff5d8036d7965fc0adc059f5f098a749ad08fbb'; geometry_and_package='f0bca9481c2a97e97a2bc3583eea1f4b13d62a18'; local_ci_checkout=$env:AA_CANDIDATE_SHA; tree=$env:AA_CANDIDATE_TREE
+            windows_image=$env:ImageVersion; font_sha256=(Get-FileHash -LiteralPath $font).Hash
+            ocr_dll_sha256=(Get-FileHash -LiteralPath (Join-Path $ocr 'onnxruntime.dll')).Hash
+          } | ConvertTo-Json | Tee-Object -FilePath (Join-Path $reports 'provenance.json')
+          @("AA_ROOT=$root","AA_REPORTS=$reports","AA_LEGACY=$legacy","AA_OCR=$ocr","AA_PY=$py") | Add-Content $env:GITHUB_ENV
+      - name: Compile only standalone native OCR worker
+        id: replay
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          cargo +stable-msvc build --locked --release --example replay --manifest-path crates/ocr-runtime/Cargo.toml
+          if($LASTEXITCODE){throw 'Native OCR replay build failed'}
+          "AA_REPLAY=$((Resolve-Path crates/ocr-runtime/target/release/examples/replay.exe).Path)" | Add-Content $env:GITHUB_ENV
+      - name: Same-host synthetic file benchmark 100 common PNG + native JPEG and cold repeats
+        if: steps.replay.outcome == 'success'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $bench=@'
+          # Windows native OCR integration acceptance, Windows-2022 disposable VM ONLY
+          # Source fixture: candidate/scripts/ocr-baseline/fixtures.py, Python 3.12 + Pillow 11.3.0 + C:\Windows\Fonts\msyh.ttc
+          # Pin exact candidate and verify HEAD; pinned old baseline is v0.2.21 archive.
+          # Required: packaged runtime/ocr-native, old runtime, native replay.exe, test binaries + published source pin.
+          # Use synthetic-data only, no game or real account. Block external egress of test binaries, leave loopback.
+          # Must not use this script on user's desktop. Never publish releases.
+          param(
+              [Parameter(Mandatory=$true)][string]$LegacyRuntime,
+              [Parameter(Mandatory=$true)][string]$NativeOcrRuntime,
+              [Parameter(Mandatory=$true)][string]$NativeReplay,
+              [Parameter(Mandatory=$true)][string]$FixturesManifest,
+              [Parameter(Mandatory=$true)][string]$NativeManifest,
+              [Parameter(Mandatory=$true)][string]$ReportDirectory,
+              [Parameter(Mandatory=$true)][string]$CandidateSha
+          )
+          $ErrorActionPreference='Stop'
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or !$env:RUNNER_TEMP) { throw 'Dedicated GitHub Windows hosted runner required' }
+          $root = Join-Path $env:RUNNER_TEMP 'aaframe-e2e-bench'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          if ($CandidateSha -cnotmatch '^[a-f0-9]{40}$' -or (git rev-parse HEAD) -cne $CandidateSha) { throw 'Unexpected candidate checkout' }
+          $manifest = Get-Content -LiteralPath $FixturesManifest -Raw | ConvertFrom-Json
+          if ($manifest.cases.Count -ne 10 -or @($manifest.cases | Where-Object { $_.source -ne 'synthetic' }).Count) { throw 'Expected 10 synthetic cases only' }
+          $base = Split-Path -Parent $FixturesManifest
+          foreach ($row in $manifest.cases) {
+              if ($row.input -cnotmatch '^[a-z0-9-]+\.png$' -or $row.sha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid fixture identity' }
+              if ((Get-FileHash -LiteralPath (Join-Path $base $row.input)).Hash.ToLowerInvariant() -cne $row.sha256) { throw 'Fixture hash mismatch' }
+          }
+          $env:APPDATA = Join-Path $root 'roam'
+          $env:LOCALAPPDATA = Join-Path $root 'local'
+          $env:TEMP = Join-Path $root 'temp'
+          $env:TMP = $env:TEMP
+          New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA,$env:TEMP,$ReportDirectory -Force | Out-Null
+          if (@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -eq 'False').Count) { throw 'Inactive firewall; abort' }
+          $programs = @($NativeReplay, (Join-Path $LegacyRuntime 'node.exe'), (Join-Path $LegacyRuntime '.tools/python313-portable/python.exe'), "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe")
+          $group = 'AaFrame synthetic acceptance ' + [guid]::NewGuid()
+          foreach ($program in ($programs | Select-Object -Unique)) {
+              if (!(Test-Path -LiteralPath $program -PathType Leaf)) { throw 'Missing isolated test executable' }
+              New-NetFirewallRule -DisplayName "$group $(Split-Path $program -Leaf)" -Group $group -Program $program -Direction Outbound -Action Block -RemoteAddress Any -Enabled True -Profile Any | Out-Null
+          }
+          # Legacy baseline: actual old loopback endpoints, spawn/model-ready/first request separated, 10 warm repeats/case = 100.
+          # Old known misses are recorded, not silently turned into failures or native success claims.
+          $old = Join-Path $ReportDirectory 'legacy.json'
+          node scripts/ocr-baseline/replay.cjs --runtime $LegacyRuntime --manifest $FixturesManifest --output $old --label v0.2.21-windows-same-host --runs 10
+          if ($LASTEXITCODE) { throw 'Legacy measurement could not complete' }
+          # Native replay accepts an augmented manifest with 10 original hashed PNGs plus one synthetic JPEG.
+          # It implements ten repetitions per case, retaining per-case outputs and model load and reload metadata.
+          $nativeOutput = Join-Path $ReportDirectory 'native.json'
+          $nativeError = Join-Path $ReportDirectory 'native.stderr.txt'
+          $timer = [Diagnostics.Stopwatch]::StartNew()
+          $argLine = '"{0}" "{1}" 10' -f $NativeOcrRuntime,$NativeManifest
+          $p = Start-Process -FilePath $NativeReplay -ArgumentList $argLine -WorkingDirectory (Split-Path -Parent $NativeReplay) -RedirectStandardOutput $nativeOutput -RedirectStandardError $nativeError -PassThru -WindowStyle Hidden
+          $samples = [Collections.Generic.List[object]]::new()
+          try {
+              while (!$p.HasExited) {
+                  $p.Refresh()
+                  if ($p.HasExited) { break }
+                  try { $samples.Add(@{elapsed_ms=$timer.ElapsedMilliseconds; current_rss_bytes=$p.WorkingSet64; lifetime_peak_rss_bytes=$p.PeakWorkingSet64}) } catch { if (!$p.HasExited) { throw } }
+                  if ($timer.Elapsed.TotalMinutes -gt 15) { throw 'Native replay exceeded timeout' }
+                  Start-Sleep -Milliseconds 250
+              }
+              $p.WaitForExit()
+              if ($p.ExitCode) { throw "Native replay failed with exit $($p.ExitCode)" }
+          } finally {
+              if (!$p.HasExited) { Stop-Process -Id $p.Id }
+              @{
+                candidate=$CandidateSha
+                fixture_manifest_sha256=(Get-FileHash -LiteralPath $FixturesManifest).Hash.ToLowerInvariant()
+                native_manifest_sha256=(Get-FileHash -LiteralPath $NativeManifest).Hash.ToLowerInvariant()
+                native_binary_sha256=(Get-FileHash -LiteralPath $NativeReplay).Hash.ToLowerInvariant()
+                runner_image=$env:ImageVersion
+                total_native_ms=$timer.ElapsedMilliseconds
+                native_peak_rss_bytes=($samples | ForEach-Object { $_.lifetime_peak_rss_bytes } | Measure-Object -Maximum).Maximum
+                native_working_set_samples=$samples.ToArray()
+              } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $ReportDirectory 'memory-provenance.json') -Encoding utf8
+          }
+          # No removal of firewall blocks; runner is disposable. Upload only known synthetic results to a one-day artifact.
+          
+          # Repeat process-cold runs three times on the same runner. OS file cache is intentionally
+          # not cleared and the results do not model first install/hardware cold boot.
+          for ($trial=1; $trial -le 3; $trial++) {
+              $oldCold = Join-Path $ReportDirectory "legacy-cold-$trial.json"
+              node scripts/ocr-baseline/replay.cjs --runtime $LegacyRuntime --manifest $FixturesManifest --output $oldCold --label v0.2.21-process-cold --runs 1
+              if ($LASTEXITCODE) { throw "Legacy cold repetition $trial failed" }
+              $newCold = Join-Path $ReportDirectory "native-cold-$trial.jsonl"
+              $newErr = Join-Path $ReportDirectory "native-cold-$trial.stderr.txt"
+              $p = Start-Process -FilePath $NativeReplay -ArgumentList ('"{0}" "{1}" 1' -f $NativeOcrRuntime,$NativeManifest) -WorkingDirectory (Split-Path -Parent $NativeReplay) -RedirectStandardOutput $newCold -RedirectStandardError $newErr -PassThru -WindowStyle Hidden
+              try {
+                  if (!$p.WaitForExit(120000)) { throw "Native cold repetition $trial timed out" }
+                  if ($p.ExitCode) { throw "Native cold repetition $trial failed" }
+              } finally { if (!$p.HasExited) { Stop-Process -Id $p.Id } }
+          }
+          '@
+          $path=Join-Path $env:AA_ROOT 'benchmark.ps1'
+          $bench | Set-Content -Encoding utf8 -LiteralPath $path
+          & $path -LegacyRuntime $env:AA_LEGACY -NativeOcrRuntime $env:AA_OCR -NativeReplay $env:AA_REPLAY -FixturesManifest (Join-Path $env:AA_ROOT 'fixtures/manifest.json') -NativeManifest (Join-Path $env:AA_ROOT 'fixtures/native-manifest.json') -ReportDirectory $env:AA_REPORTS -CandidateSha $env:AA_CANDIDATE_SHA
+      - name: Validate and summarize benchmark accuracy, latency and memory
+        if: always() && steps.replay.outcome == 'success'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $code=@'
+          # Summarize comparable cases from validated synthetic OCR replay. No account/live inputs.
+          import sys, json, math, pathlib, collections
+          root = pathlib.Path(sys.argv[1])
+          manifest = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+          old = json.loads((root / "legacy.json").read_text(encoding="utf-8"))
+          native = [json.loads(row) for row in (root / "native.jsonl").read_text(encoding="utf-8").splitlines() if row.strip()]
+          def percentile(xs, p):
+              if not xs: return None
+              if not all(math.isfinite(x) and x >= 0 for x in xs): raise ValueError("invalid latency")
+              return round(sorted(xs)[math.ceil(len(xs)*p)-1], 2)
+          def metrics(xs):
+              return {"count":len(xs),"P50_ms":percentile(xs,.5),"P95_ms":percentile(xs,.95)}
+          lookup = {x["id"]:x for x in manifest["cases"]}
+          old_by_id = {}
+          for scenario, section in old["scenarios"].items():
+              for row in section["cases"]: old_by_id[row["id"]] = row["runs"]
+          assert set(old_by_id)==set(lookup)
+          new_by_id = collections.defaultdict(list)
+          warmups = {}
+          for row in native:
+              if "run" in row:
+                  new_by_id[row["id"]].append((row["run"],row["check"]))
+              if "warmup" in row: warmups[row["id"]] = row["warmup"]
+          cold = [r for r in native if "coldLoadMs" in r]
+          assert len(cold)==1 and cold[0]["coldLoadMs"] >= 0
+          assert len([r for r in native if "beforeReloadHealth" in r]) == 1
+          assert len([r for r in native if "afterReload" in r]) == 1
+          assert set(lookup).issubset(new_by_id)
+          assert len(new_by_id)==11 and len(set(new_by_id)-set(lookup))==1
+          gates = []
+          per_case = {}
+          by_kind = collections.defaultdict(lambda: {"old":[],"native":[]})
+          for case_id in list(lookup)+sorted(set(new_by_id)-set(lookup)):
+              measured = new_by_id[case_id]
+              if sorted(n for n,_ in measured) != list(range(1,11)) or len(measured)!=10: gates.append(f"{case_id}: native measurement count mismatch")
+              checks = [c for _,c in measured]
+              if not all(c["passed"] is True for c in checks): gates.append(f"{case_id}: native prediction failed fixture labels")
+              if case_id not in warmups or warmups[case_id]["passed"] is not True: gates.append(f"{case_id}: native warmup failed")
+              nt = [c["elapsedMs"] for c in checks]
+              info = {"native": metrics(nt), "native_passed": sum(c["passed"] is True for c in checks), "native_warmup_ms":warmups.get(case_id,{}).get("elapsedMs")}
+              if case_id not in lookup:
+                  info["note"]="extra native JPEG case (excluded from comparative timings)"
+                  per_case[case_id] = info
+                  continue
+              kind = lookup[case_id]["kind"]
+              old_runs = old_by_id[case_id]
+              if len(old_runs)!=10 or any("error" in r for r in old_runs): gates.append(f"{case_id}: invalid legacy measurement")
+              ot = [r["ms"] for r in old_runs if "error" not in r]
+              info["legacy"] = metrics(ot)
+              info["legacy_passed"] = sum(r.get("pass") is True for r in old_runs)
+              info["legacy_false_positives"] = sum(r.get("falsePositive") is True for r in old_runs)
+              info["legacy_missing_slots"] = sum(r.get("missingSlots",0) for r in old_runs)
+              by_kind[kind]["old"].extend(ot)
+              by_kind[kind]["native"].extend(nt)
+              per_case[case_id] = info
+          # Include main run and three fresh processes/scenario. These are process-cold
+          # samples; filesystem cache is shared and nearest-rank p95 at n=4 is maximum.
+          legacy_ready = collections.defaultdict(list)
+          legacy_first = collections.defaultdict(list)
+          native_loads = []
+          for trial in range(4):
+              old_doc = old if trial==0 else json.loads((root / f"legacy-cold-{trial}.json").read_text(encoding="utf-8"))
+              for kind, scenario in old_doc["scenarios"].items():
+                  if "error" in scenario["firstRequest"] or not scenario["complete"]: raise ValueError(f"legacy cold trial {trial} error")
+                  legacy_ready[kind].append(scenario["modelReadyMs"])
+                  legacy_first[kind].append(scenario["firstRequest"]["ms"])
+              rows = native if trial==0 else [json.loads(line) for line in (root / f"native-cold-{trial}.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+              load = [r["coldLoadMs"] for r in rows if "coldLoadMs" in r]
+              assert len(load)==1
+              native_loads.extend(load)
+              assert all(r["check"]["passed"] is True for r in rows if "check" in r)
+          memory = json.loads((root / "memory-provenance.json").read_text(encoding="utf-8-sig"))
+          rss = memory["native_working_set_samples"]
+          assert rss, "native process was not observable"
+          tail = max(1, len(rss)//5)
+          mem_summary = {
+              "samples":len(rss),
+              "first_20pct_current_rss_median_bytes":percentile([x["current_rss_bytes"] for x in rss[:tail]],.5),
+              "last_20pct_current_rss_median_bytes":percentile([x["current_rss_bytes"] for x in rss[-tail:]],.5),
+              "max_current_rss_bytes":max(x["current_rss_bytes"] for x in rss),
+              "max_lifetime_rss_bytes":max(x["lifetime_peak_rss_bytes"] for x in rss),
+              "note":"Sampled throughout 110 measured native runs, warmups, reload; startup differs from steady-state; these finite samples are not a leak proof."
+          }
+          summary = {
+              "machine":old["machine"],
+              "method":"same Windows runner/sha-pinned models, 10 measured repeats plus warmup per original case; native adds JPEG. Legacy HTTP loopback includes IPC; native direct runtime dispatch excludes Tauri/capture, so do not advertise as entire desktop UX speed.",
+              "same_case_count":len(lookup),
+              "legacy_cold_by_kind":{k:{"modelReadyMs":v["modelReadyMs"],"firstRequest":v["firstRequest"]["ms"]} for k,v in old["scenarios"].items()},
+              "native_coldLoadMs":cold[0]["coldLoadMs"],
+              "process_cold_samples_note":"Four process starts; OS file cache intact. p95 at n=4 is maximum. Native loads both models once; legacy readiness measured independently per mode.",
+              "process_cold_legacy":{k:{"model_ready":metrics(legacy_ready[k]),"first_request":metrics(legacy_first[k])} for k in legacy_ready},
+              "process_cold_native_model_load":metrics(native_loads),
+              "by_kind":{k: {side:metrics(ts) for side,ts in samples.items()} for k,samples in by_kind.items()},
+              "per_case":per_case,
+              "legacy_os_high_water_rss_bytes":{k:{"server":v["serverPeakRssBytes"],"worker":v["observedWorkerPeakRssBytes"]} for k,v in old["scenarios"].items()},
+              "memory_note":"Separate legacy process lifetime peaks are NOT combined peak. Native single-process current/lifetime high-water samples recorded separately; no proof against leaks outside this finite test.",
+              "native_rss_samples_summary":mem_summary,
+              "native_regression_gates":gates,
+          }
+          (root / "summary.json").write_text(json.dumps(summary,indent=2,ensure_ascii=False),encoding="utf-8")
+          print(json.dumps(summary,indent=2,ensure_ascii=False))
+          if gates: raise SystemExit(1)
+          '@
+          $p=Join-Path $env:AA_ROOT 'summary.py'
+          $code | Set-Content -Encoding utf8 -LiteralPath $p
+          & $env:AA_PY $p $env:AA_REPORTS (Join-Path $env:AA_ROOT 'fixtures/manifest.json')
+          if($LASTEXITCODE){throw 'Incomplete benchmark or quality gate failure'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ocr-only-synthetic-benchmark-results
+          path: ${{ runner.temp }}/aa-ocr-only/reports
+          if-no-files-found: warn
+          retention-days: 1
