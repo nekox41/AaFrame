@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 3614eda2a7141189f8e1c59d96e4669d10ec540c
+          ref: db2e977be1a2b03c8898cabe841910eb0ca1d3df
           path: native
           persist-credentials: false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -24,10 +24,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if ((git -C native rev-parse HEAD) -ne '3614eda2a7141189f8e1c59d96e4669d10ec540c' -or (git -C assets rev-parse HEAD) -ne 'f0bca9481c2a97e97a2bc3583eea1f4b13d62a18') {throw 'Incorrect inputs'}
+          if ((git -C native rev-parse HEAD) -ne 'db2e977be1a2b03c8898cabe841910eb0ca1d3df' -or (git -C assets rev-parse HEAD) -ne 'f0bca9481c2a97e97a2bc3583eea1f4b13d62a18') {throw 'Incorrect inputs'}
           $root=Join-Path $env:RUNNER_TEMP 'aa-ocr-rgb-only'
           New-Item -ItemType Directory -Path $root,(Join-Path $root 'reports') | Out-Null
-          "OCR source 3614eda2a7141189f8e1c59d96e4669d10ec540c tree $(git -C native rev-parse 'HEAD^{tree}')" | Tee-Object -FilePath (Join-Path $root 'reports/provenance.txt')
+          "OCR source db2e977be1a2b03c8898cabe841910eb0ca1d3df tree $(git -C native rev-parse 'HEAD^{tree}')" | Tee-Object -FilePath (Join-Path $root 'reports/provenance.txt')
           "Asset source f0bca9481c2a97e97a2bc3583eea1f4b13d62a18 tree $(git -C assets rev-parse 'HEAD^{tree}')" | Tee-Object -FilePath (Join-Path $root 'reports/provenance.txt') -Append
           $zip=Join-Path $root 'legacy.zip'
           $wheel=Join-Path $root 'official.whl'
