@@ -29,7 +29,7 @@ python scripts/verify-native-release-candidate.py --repo . --sha <40-char-review
 - 对照 v0.2.21：ZIP 235,350,564 B、解压约 672.37 MB。报告本次 EXE、ZIP、解压字节、首次与预热 OCR 指标，以及未经测试的真实游戏交互。不要把 OCR-only 子树大小当完整应用大小。
 
 ## 4. 单独发布（本方案没有执行此步骤）
-优先由发布协调者核实 trusted artifact 的 workflow run、head SHA、run conclusion、artifact hash、版本与已核对的 master SHA 都完全一致，然后发指定 ZIP 和 SHA-256.txt。当前 GitHub connector 有 artifact 下载，但无 release asset 写入工具。若用 GitHub Actions：
+优先由发布协调者核实 trusted artifact 的 workflow run、head SHA、run conclusion、artifact hash、版本与已核对的 master SHA 都完全一致，然后发指定 ZIP 和 SHA-256.txt。维护者可使用经过审查的 GitHub CLI 或手动 GitHub Actions 工作流完成发布；两者均须遵守以下校验：
 - 以独立 reviewed release-only 手动任务接收**精确 SHA、版本、成功 run ID 和预期 ZIP SHA256**；默认 dry-run / 只读校验。发布 job 需明确执行参数，检查 upstream trusted workflow SHA、仓库、成功结论、artifact 唯一及没有过期；下载且独立核对 zip/hash/inspection，复查远程 master 仍同 SHA，确认 tag/Release 未使用。
 - 仅明确的 publish job 获得 contents:write，使用 GitHub Actions 短期 job token（不传私人 token、不将凭据落盘）；其余全部 read。并发发布互斥。先创建唯一 draft Release（不覆盖 tag 或资产），上传已经验收的**同一份** ZIP 和 SHA-256，再核查资产/目标 commit；全部确认后将该 draft 公布。构建、测试和上传失败就保持未发布。不得重编译另一个未测试包后发布、不能把过渡包当纯 Rust Release。
 - 记录 Release URL、tag commit、附件尺寸/校验值、CI URL。出现任何不一致应停止，保持旧公开 Release 不受影响。
