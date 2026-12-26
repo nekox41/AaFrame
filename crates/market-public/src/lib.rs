@@ -2,6 +2,8 @@
 //! call its blocking methods off the UI thread. No URL, JWT or account input.
 mod cache;
 mod http;
+mod rivens;
+pub use rivens::RivenAction;
 
 use cache::State;
 use serde_json::{json, Value};
@@ -21,6 +23,7 @@ pub enum Error {
     RateLimited { status: u16, retry_after: Duration },
     Http(u16),
     Busy,
+    InvalidRivenQuery,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

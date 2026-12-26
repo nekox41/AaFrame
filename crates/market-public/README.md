@@ -20,3 +20,8 @@ node --test tests/*.test.cjs
 ```
 
 Rust 测试只访问随机端口的本机模拟服务。Linux 测试机需系统 OpenSSL 开发库；Windows 使用系统 Schannel。未更改根依赖、打包脚本或发行资源，不据此推算接线后的实际二进制大小。
+
+## 公开紫卡市场 (#25)
+
+同一实例调用 `riven(RivenAction::{Items,Attributes,Search}, &change, force)`（阻塞线程）。目录 change 为 JSON null；搜索使用现有 worker 的武器、正负词条、极性、价格、洗卡和价格排序字段。目录中英文映射与 v2→v1 回退保持一致（仅 404 时回退），保持 `{rows}`、缓存搜索 `{rows,cached:true}`、HTTP 错误与通用错误形状。搜索正词条顺序归一化，公开拍卖保留 item 和报价，只输出 owner 的游戏名/状态；不可渲染的缺失 attributes 行跳过，明确空数组仍正常。价格排序与在线、价格、洗卡及评级的二次筛选仍由原前端实现。
+目录 TTL 7 天、搜索 TTL 20 秒，与全局客户端共用容量限制、节流、错误重试退避；force 绕过命中缓存而同键进行中的请求仍合并。旧认证挂单路径（Mine/Create/Update/Close）不迁移，不读取账户或凭据。旧桌面 worker 未切换，发布体积无变化，原生接线/真实市场/Windows 需后续验收。回归包含现有公共行情测试与本地模拟响应（v2/v1 回退、正常拍卖、空结果、缺字段、HTTP/超时、无认证头、缓存及强制刷新）。

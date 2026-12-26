@@ -285,3 +285,5 @@ fn missing_history_is_not_a_quote_and_live_prices_never_replace_history() {
     assert_eq!(h, f.client.get(Request::History("a")).unwrap());
     assert_eq!(f.count(), 5);
 }
+
+mod riven_tests;
