@@ -253,11 +253,35 @@ fn matching_status_ack_required() {
             &mut ws,
             json!({"route":"@wfm|cmd/status/set:ok","id":req["id"],"payload":{"status":"ingame"}}),
         );
-        assert!(ws.read().is_err());
+        match ws.read() {
+            Ok(Message::Close(_))
+            | Err(tungstenite::Error::ConnectionClosed)
+            | Err(tungstenite::Error::AlreadyClosed)
+            | Err(tungstenite::Error::Protocol(
+                tungstenite::error::ProtocolError::ResetWithoutClosingHandshake,
+            )) => {}
+            Err(tungstenite::Error::Io(e))
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::ConnectionReset
+                        | std::io::ErrorKind::ConnectionAborted
+                        | std::io::ErrorKind::UnexpectedEof
+                        | std::io::ErrorKind::BrokenPipe
+                ) => {}
+            other => panic!("expected peer closure, not silence: {other:?}"),
+        }
     });
     let mut wire = wire::Status::new(url);
     wire.refresh(TOKEN).unwrap();
     assert_eq!(wire.state, Some(Presence::Online));
+    // The mock peer sends nothing until we issue the next command.
+    // Refresh must not block for the three-second handshake read timeout.
+    let quiet = std::time::Instant::now();
+    wire.refresh(TOKEN).unwrap();
+    assert!(
+        quiet.elapsed() < Duration::from_secs(1),
+        "quiet presence read overran poll budget"
+    );
     assert_eq!(wire.set(Presence::Ingame), Err(Error::StatusRejected));
     assert_eq!(wire.state, Some(Presence::Online));
     wire.set(Presence::Ingame).unwrap();

@@ -10,9 +10,15 @@ use tungstenite::{
     stream::MaybeTlsStream, Error as WsError, Message, WebSocket,
 };
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
+fn transport(socket: &Socket) -> Result<&TcpStream, Error> {
+    match socket.get_ref() {
+        MaybeTlsStream::Plain(stream) => Ok(stream),
+        MaybeTlsStream::NativeTls(tls) => Ok(tls.get_ref()),
+        _ => Err(Error::StatusUnavailable),
+    }
+}
 pub(super) struct Status {
     socket: Option<Socket>,
-    control: Option<TcpStream>,
     pub(super) state: Option<Presence>,
     retry: Option<Instant>,
     url: String,
@@ -22,7 +28,6 @@ impl Status {
     pub(super) fn new(url: String) -> Self {
         Self {
             socket: None,
-            control: None,
             state: None,
             retry: None,
             url,
@@ -30,10 +35,11 @@ impl Status {
         }
     }
     pub(super) fn close(&mut self) {
-        if let Some(s) = self.control.take() {
-            let _ = s.shutdown(Shutdown::Both);
+        if let Some(ws) = self.socket.take() {
+            if let Ok(stream) = transport(&ws) {
+                let _ = stream.shutdown(Shutdown::Both);
+            }
         }
-        self.socket = None;
         self.state = None;
         self.retry = None;
     }
@@ -85,7 +91,6 @@ impl Status {
                 .map_err(|_| Error::StatusUnavailable)?;
             s.set_write_timeout(Some(Duration::from_secs(3)))
                 .map_err(|_| Error::StatusUnavailable)?;
-            let control = s.try_clone().map_err(|_| Error::StatusUnavailable)?;
             let config = WebSocketConfig::default()
                 .max_frame_size(Some(1048576))
                 .max_message_size(Some(1048576))
@@ -100,11 +105,12 @@ impl Status {
             {
                 return Err(Error::StatusUnavailable);
             }
-            control
+            // The status polling budget applies to the actual reader, not
+            // to another Windows socket descriptor sharing its endpoint.
+            transport(&socket)?
                 .set_read_timeout(Some(Duration::from_millis(100)))
                 .map_err(|_| Error::StatusUnavailable)?;
             socket.send(Message::Text(json!({"route":"@wfm|cmd/auth/signIn","id":uuid::Uuid::new_v4().to_string(),"payload":{"token":token}}).to_string().into())).map_err(|_|Error::StatusUnavailable)?;
-            self.control = Some(control);
             self.socket = Some(socket);
             let until = Instant::now() + self.timeout;
             while Instant::now() < until {
