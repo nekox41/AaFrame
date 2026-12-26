@@ -1,0 +1,217 @@
+name: AaFrame Windows validation
+on:
+  push:
+    branches: [ci/windows-validation]
+    paths: ['.github/workflows/aaframe-windows-validation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release-build:
+    name: PR 30 - Windows Release build and WebView2
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: e0b3f617f64c5bef8ac3d9b6131b7fc31f18352f
+          persist-credentials: false
+      - name: Build with verified reference OCR assets and record sizes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne 'e0b3f617f64c5bef8ac3d9b6131b7fc31f18352f') { throw 'Wrong checkout' }
+          $root = Join-Path $env:RUNNER_TEMP 'aaframe-build'
+          New-Item -ItemType Directory -Path $root, (Join-Path $root 'legacy'), (Join-Path $root 'temp') | Out-Null
+          $oldZip = Join-Path $root 'legacy.zip'
+          Invoke-WebRequest 'https://github.com/nekox41/AaFrame/releases/download/v0.2.21/AaFrame-v0.2.21-windows-x64.zip' -OutFile $oldZip
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $oldZip).Hash -ne 'A306C9B52C4A4AAAE04489607EBEA70207B6DF49EF0B37EF043F387DDE002359') { throw 'Unexpected reference ZIP hash' }
+          Expand-Archive -LiteralPath $oldZip -DestinationPath (Join-Path $root 'legacy')
+          $oldExe = @(Get-ChildItem -LiteralPath (Join-Path $root 'legacy') -Recurse -File -Filter 'aa-warframe.exe')
+          if ($oldExe.Count -ne 1) { throw 'Unexpected old EXE layout' }
+          $env:AA_OCR_ROOT = Join-Path $oldExe[0].DirectoryName 'runtime'
+          if (!(Test-Path -LiteralPath (Join-Path $env:AA_OCR_ROOT 'ocr/worker.py'))) { throw 'Old reference runtime does not provide pack-ocr inputs' }
+          $env:TEMP = Join-Path $root 'temp'
+          $env:TMP = $env:TEMP
+          $env:Path = "C:\msys64\mingw64\bin;$env:Path"
+          if (!(Get-Command gcc -ErrorAction SilentlyContinue) -or !(Get-Command windres -ErrorAction SilentlyContinue)) {
+            & C:\msys64\usr\bin\bash.exe -lc 'pacman -S --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils'
+            if ($LASTEXITCODE) { throw 'MSYS2 GNU toolchain setup failed' }
+          }
+          Get-Command gcc,windres -ErrorAction Stop | Out-Null
+          gcc --version
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+          if ($LASTEXITCODE) { throw 'Rust stable GNU setup failed' }
+          npm install --prefix target/wm-build --ignore-scripts ws@8.23.4 esbuild@0.25.12
+          if ($LASTEXITCODE) { throw 'Worker build dependencies failed' }
+          powershell -NoProfile -File .\scripts\build.ps1
+          if ($LASTEXITCODE) { throw 'Windows build.ps1 failed' }
+          $out = (Resolve-Path 'target/model').Path
+          $newExe = Get-Item -LiteralPath (Join-Path $out 'aa-warframe.exe')
+          $loader = Get-Item -LiteralPath (Join-Path $out 'WebView2Loader.dll')
+          $releaseExe = Join-Path $env:TEMP 'aa-warframe-local-build/target/release/aa-warframe.exe'
+          if ((Get-FileHash -LiteralPath $newExe.FullName).Hash -ne (Get-FileHash -LiteralPath $releaseExe).Hash) { throw 'Packaged EXE differs from Cargo Release artifact' }
+          $newZip = Join-Path $root 'candidate.zip'
+          tar.exe -a -c -f $newZip -C $out .
+          if ($LASTEXITCODE) { throw 'Candidate ZIP creation failed' }
+          $oldUnpacked = (Get-ChildItem -LiteralPath $oldExe[0].DirectoryName -Force -Recurse -File | Measure-Object Length -Sum).Sum
+          $newUnpacked = (Get-ChildItem -LiteralPath $out -Force -Recurse -File | Measure-Object Length -Sum).Sum
+          @("### PR 30 Windows build", "Reference / candidate EXE bytes: $($oldExe[0].Length) / $($newExe.Length)", "Reference / candidate ZIP bytes: $((Get-Item -LiteralPath $oldZip).Length) / $((Get-Item -LiteralPath $newZip).Length) (zip compressors may differ)", "Reference / candidate unpacked bytes: $oldUnpacked / $newUnpacked", "WebView2Loader bytes: $($loader.Length)", "Legacy OCR runtime is retained for this comparison; not a Rust OCR release.") | Add-Content $env:GITHUB_STEP_SUMMARY
+      - name: Isolated native startup smoke
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $wvDir = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft/EdgeWebView/Application'
+          $wv = @(Get-ChildItem -LiteralPath $wvDir -Filter msedgewebview2.exe -Force -Recurse -File -ErrorAction SilentlyContinue)
+          if ($wv.Count -eq 0) { throw 'No runner WebView2 runtime. This is not a passed native launch.' }
+          $root = Join-Path $env:RUNNER_TEMP 'aaframe-build'
+          $env:APPDATA = Join-Path $root 'test-roaming'
+          $env:LOCALAPPDATA = Join-Path $root 'test-local'
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'test-webview'
+          $env:TEMP = Join-Path $root 'temp'
+          $env:TMP = $env:TEMP
+          New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA,$env:WEBVIEW2_USER_DATA_FOLDER -Force | Out-Null
+          $out = (Resolve-Path 'target/model').Path
+          $exe = Join-Path $out 'aa-warframe.exe'
+          $programs = @($exe, (Join-Path $out 'runtime/node.exe'), "$env:SystemRoot\System32\curl.exe", "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe") + @($wv.FullName) + @(Get-ChildItem -LiteralPath (Join-Path $out 'runtime') -Filter python.exe -File -Recurse | ForEach-Object FullName)
+          $group = 'AaFrame build validation ' + [guid]::NewGuid()
+          $proc = $null
+          try {
+            foreach ($path in $programs | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique) {
+              New-NetFirewallRule -DisplayName "$group $(Split-Path $path -Leaf)" -Group $group -Program $path -Direction Outbound -Action Block -Enabled True -Profile Any | Out-Null
+            }
+            $proc = Start-Process -FilePath $exe -WorkingDirectory $out -WindowStyle Hidden -PassThru
+            $seen = $false
+            for ($i=0; $i -lt 40; $i++) {
+              $proc.Refresh()
+              if ($proc.HasExited) { throw "App exited during smoke: $($proc.ExitCode)" }
+              $children = Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe'" | Where-Object { $_.ParentProcessId -eq $proc.Id }
+              if ($children) { $seen = $true; break }
+              Start-Sleep -Milliseconds 500
+            }
+            if (!$seen) { throw 'No WebView2 child from candidate; native launch proof not obtained' }
+            'Started the candidate and saw its WebView2 child in a clean Windows VM. No game, overlay or interactive UI check.' | Add-Content $env:GITHUB_STEP_SUMMARY
+          } finally {
+            if ($proc -and !$proc.HasExited) { Stop-Process -Id $proc.Id }
+          }
+          # Firewall blocks stay in place until this dedicated disposable VM is destroyed.
+  session-vault:
+    name: PR 38 - Windows DPAPI and old PowerShell interoperability
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f2e79f9530181eec7d290c3ea1441c2dfe2c5a8e
+          persist-credentials: false
+      - name: Run original Windows tests against synthetic fixtures
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne 'f2e79f9530181eec7d290c3ea1441c2dfe2c5a8e') { throw 'Wrong checkout' }
+          cargo test --locked --manifest-path crates/market-public/Cargo.toml
+          if ($LASTEXITCODE) { throw 'Original Windows market tests failed' }
+      - name: Verify old PowerShell and native Rust can read each other's test files
+        shell: pwsh
+        run: |
+          $additional = @'
+          #[cfg(windows)]
+          #[test]
+          fn ci_legacy_powershell_dpapi_interop() {
+              use std::{io::Write, process::{Command, Stdio}, path::Path};
+              let d = Dir::new();
+              let legacy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worker/wm-vault.cjs").canonicalize().unwrap();
+              let node = r#"
+          const fs = require('node:fs');
+          const [vault, dir, verb] = process.argv.slice(1);
+          try {
+            const v = require(vault)(dir);
+            const supplied = JSON.parse(fs.readFileSync(0, 'utf8'));
+            if (verb === 'write') v.save(supplied);
+            else {
+              const read = v.load();
+              if (!read || read.token !== supplied.token || read.user !== supplied.user || read.platform !== supplied.platform) process.exit(1);
+            }
+          } catch { process.exit(2); }
+              "#;
+              let run_legacy = |verb: &str, user: &str, platform: &str| {
+                  let mut p = Command::new("node").arg("-e").arg(node).arg("--").arg(&legacy)
+                      .arg(&d.0).arg(verb).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null())
+                      .spawn().unwrap();
+                  {
+                      let mut stdin = p.stdin.take().unwrap();
+                      stdin.write_all(serde_json::json!({"token":TOKEN,"user":user,"platform":platform}).to_string().as_bytes()).unwrap();
+                  }
+                  assert!(p.wait().unwrap().success(), "legacy Windows DPAPI interoperability failed");
+              };
+              let v = vault::Vault::new(&d.0, vault::Dpapi);
+              run_legacy("write", "Legacy", "pc");
+              let saved = v.load().unwrap().unwrap();
+              assert!(saved.token.as_str() == TOKEN && saved.user == "Legacy" && saved.platform == "pc");
+              v.save(&Secret::new(TOKEN.into(), "Rust".into(), "switch".into()).unwrap()).unwrap();
+              let ciphertext = std::fs::read(d.0.join("wm-session.bin")).unwrap();
+              assert!(!ciphertext.windows(TOKEN.len()).any(|b| b == TOKEN.as_bytes()));
+              run_legacy("read", "Rust", "switch");
+              v.clear().unwrap();
+              assert!(v.load().unwrap().is_none());
+          }
+          '@
+          Add-Content -LiteralPath crates/market-public/src/account/tests.rs -Value ([Environment]::NewLine + $additional)
+          cargo test --locked --manifest-path crates/market-public/Cargo.toml ci_legacy_powershell_dpapi_interop
+          if ($LASTEXITCODE) { throw 'Windows legacy DPAPI interoperability failed' }
+          'Synthetic Rust and old PowerShell DPAPI interoperate in both directions. No actual accounts or orders; production logging and UI integration not validated.' | Add-Content $env:GITHUB_STEP_SUMMARY
+  legacy-ocr:
+    name: PR 36 - Reference OCR baseline on Windows
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: feba730bf2ef3bf38dc1df261047929a85efb3ca
+          persist-credentials: false
+      - name: Prepare pinned published runtime and synthetic screenshots
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne 'feba730bf2ef3bf38dc1df261047929a85efb3ca') { throw 'Wrong checkout' }
+          $root = Join-Path $env:RUNNER_TEMP 'aaframe-reference'
+          New-Item -ItemType Directory -Path $root, (Join-Path $root 'legacy') | Out-Null
+          $zip = Join-Path $root 'legacy.zip'
+          Invoke-WebRequest 'https://github.com/nekox41/AaFrame/releases/download/v0.2.21/AaFrame-v0.2.21-windows-x64.zip' -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne 'A306C9B52C4A4AAAE04489607EBEA70207B6DF49EF0B37EF043F387DDE002359') { throw 'Unexpected reference ZIP hash' }
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $root 'legacy')
+          $server = @(Get-ChildItem -LiteralPath (Join-Path $root 'legacy') -Recurse -File -Filter aa-ocr-server.js)
+          if ($server.Count -ne 1) { throw 'Unexpected packaged reference runtime' }
+          "AA_CI_LEGACY_RUNTIME=$($server[0].DirectoryName)" | Add-Content $env:GITHUB_ENV
+          $font = Join-Path $env:WINDIR 'Fonts/msyh.ttc'
+          if (!(Test-Path -LiteralPath $font)) {
+            $font = Join-Path $root 'NotoSansCJKsc-Regular.otf'
+            Invoke-WebRequest 'https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf' -OutFile $font
+          }
+          python -m pip install Pillow==11.3.0
+          if ($LASTEXITCODE) { throw 'Pillow fixture dependency failed' }
+          python scripts/ocr-baseline/fixtures.py --output (Join-Path $root 'fixtures') --font $font
+          if ($LASTEXITCODE) { throw 'Synthetic fixtures could not be generated' }
+          node --test tests/*.test.cjs
+          if ($LASTEXITCODE) { throw 'Node tests failed' }
+      - name: Replay reference OCR with no external egress
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'aaframe-reference'
+          $runtime = $env:AA_CI_LEGACY_RUNTIME
+          $group = 'AaFrame OCR validation ' + [guid]::NewGuid()
+          $programs = @((Join-Path $runtime 'node.exe'), (Join-Path $runtime '.tools/python313-portable/python.exe'), "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe")
+          foreach ($path in $programs) {
+            if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw 'Required OCR executable is missing' }
+            New-NetFirewallRule -DisplayName "$group $(Split-Path $path -Leaf)" -Group $group -Program $path -Direction Outbound -Action Block -RemoteAddress @('0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::/0') -Enabled True -Profile Any | Out-Null
+          }
+          $env:APPDATA = Join-Path $root 'test-roaming'
+          $env:LOCALAPPDATA = Join-Path $root 'test-local'
+          New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA -Force | Out-Null
+          $output = Join-Path $root 'baseline.json'
+          node scripts/ocr-baseline/replay.cjs --runtime $runtime --manifest (Join-Path $root 'fixtures/manifest.json') --output $output --label v0.2.21-windows-ci --runs 3
+          if ($LASTEXITCODE) { throw 'Legacy Windows baseline replay did not finish' }
+          $doc = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
+          '### PR 36 legacy Windows synthetic baseline' | Add-Content $env:GITHUB_STEP_SUMMARY
+          $doc | ConvertTo-Json -Depth 10 | Add-Content $env:GITHUB_STEP_SUMMARY
+          # This measures the old engine, including misses. It is not a Rust OCR or real-game acceptance check.
