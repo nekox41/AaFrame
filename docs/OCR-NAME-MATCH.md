@@ -37,4 +37,39 @@ rustc --edition 2021 --test src/ocr_name_match.rs -o target/ocr-name-tests.exe
 ./target/ocr-name-tests.exe
 ```
 
-本次 rustc 1.101.0 Linux 独立测试 7/7 通过，覆盖中英文精确、全角、Prime 部件、单字纠错、数量、同别名和等距歧义以及未知/错误部件不返回价格用名称。基于 v0.2.21 已发布翻译表（10044 条）和现有仓库奖励表（619 条）准备全量检查输入，但云机重连后编译工具链暂不可用，未执行完整实际词库测试。后续需与 #15 的实拍回放对照错识、漏识、歧义及性能，才接入 #18/#19。无生产应用、Cargo 依赖、打包和用户数据改动。
+本次 rustc 1.101.0 Linux 独立测试 8/8 通过，覆盖中英文精确、全角、Prime 部件、单字纠错、数量、同别名和等距歧义以及未知/错误部件；额外验证 canonical ID 里的空格不被改写。
+
+### 完整实际词库回查
+
+| 范围（v0.2.21 ZIP 哈希见 #15） | 精确回查 | 歧义，不返回名称 | 未知，不返回名称 | 错回其他名称 |
+| --- | ---: | ---: | ---: | ---: |
+| 双语翻译表英文 canonical（10044 对） | 9950 | 83 | 11 | 0 |
+| 双语翻译表中文/别名（10044 对） | 9849 | 175 | 20 | 0 |
+| 仓库奖励目录英文（619 项） | 619 | 0 | 0 | 0 |
+| 仓库奖励目录中文（619 项） | 619 | 0 | 0 | 0 |
+
+实际表中「布莱顿 Prime 枪宮」的三个候选为 Braton Prime Barrel、Receiver 和 Stock，canonical 为 None。「布莱炖 Prime 枪管」明确保留枪管部件并唯一恢复；#15 的四个奖励标题全部精确解析。回查验证词库身份，不是截图 OCR 准确率。
+
+生成本地 TSV 并执行已提交的独立探针：使用解压出的经校验发布包路径作为 `runtime`，不提交数据文件或访问真实账号。
+
+```python
+import json
+from pathlib import Path
+runtime = Path("D:/aa-baseline/v0.2.21/runtime")
+pairs = json.loads((runtime / "item-translations.normalized.runtime.json").read_text(encoding="utf-8"))
+catalog = json.JSONDecoder().raw_decode(
+    Path("ui/reward-data.js").read_text(encoding="utf-8").split("const rewardCatalog=", 1)[1]
+)[0]
+for label, rows in [("all", pairs), ("reward", [(k, v.get("zh") or k) for k, v in catalog.items()])]:
+    assert all(isinstance(x, str) and not any(ch in x for ch in "\t\r\n") for row in rows for x in row)
+    Path("target", f"{label}.tsv").write_text(
+        "".join(f"{en}\t{zh}\n" for en, zh in rows), encoding="utf-8"
+    )
+```
+
+```powershell
+rustc --edition 2021 -O scripts/ocr-name-probe.rs -o target/ocr-name-probe.exe
+./target/ocr-name-probe.exe target/all.tsv target/reward.tsv
+```
+
+现有 Node 回归 80/80 通过。后续需与 #15 的实拍回放对照错识、漏识、歧义及性能，才接入 #18/#19。无生产应用、Cargo 依赖、打包和用户数据改动。

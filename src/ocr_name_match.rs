@@ -50,7 +50,7 @@ impl NameIndex {
     pub fn from_pairs<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
         let mut grouped: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for (name, alias) in pairs {
-            let canonical = name.trim();
+            let canonical = name; // Keep the caller's exact lookup identifier.
             let key = normalize(canonical);
             if key.chars().count() < 2 || generic(&key) {
                 continue;
@@ -430,6 +430,18 @@ mod tests {
         ] {
             assert_eq!(names.resolve(text), NameMatch::Unknown, "{text}");
         }
+    }
+
+    #[test]
+    fn canonical_id_is_never_trimmed_or_rewritten() {
+        let names = NameIndex::from_pairs([(" Atlas Skin ", "图像"), ("Other Skin", "其他")]);
+        assert_eq!(
+            names.resolve("Atlas Skin"),
+            NameMatch::Exact(" Atlas Skin ")
+        );
+        assert_eq!(names.resolve("图像").canonical(), Some(" Atlas Skin "));
+        let names = NameIndex::from_pairs([(" Atlas Skin ", "图像"), ("Atlas Skin", "其他")]);
+        assert_eq!(names.resolve("Atlas Skin").canonical(), None);
     }
 
     #[test]
