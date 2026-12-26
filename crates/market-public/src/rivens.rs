@@ -136,6 +136,7 @@ fn string_or<'a>(values: &[&'a Value]) -> Option<&'a str> {
 fn decode(action: RivenAction, doc: Value) -> Result<Value, Error> {
     let mut rows = Vec::new();
     if action == RivenAction::Search {
+        let mut malformed = false;
         for r in doc["payload"]["auctions"]
             .as_array()
             .ok_or(Error::InvalidResponse)?
@@ -146,7 +147,15 @@ fn decode(action: RivenAction, doc: Value) -> Result<Value, Error> {
             }
             // Missing optional fields keep the old shape; malformed attributes cannot
             // be rendered by the existing frontend's Array.map().
-            if !i["attributes"].is_array() {
+            if !i["attributes"].as_array().is_some_and(|attrs| {
+                attrs.iter().all(|a| {
+                    a.is_object()
+                        && a["url_name"].as_str().is_some_and(|v| !v.is_empty())
+                        && a["positive"].is_boolean()
+                        && a["value"].as_f64().is_some_and(f64::is_finite)
+                })
+            }) {
+                malformed = true;
                 continue;
             }
             let mut row = copy_fields(
@@ -158,6 +167,9 @@ fn decode(action: RivenAction, doc: Value) -> Result<Value, Error> {
                 Value::Object(copy_fields(&r["owner"], &["ingame_name", "status"])),
             );
             rows.push(Value::Object(row));
+        }
+        if rows.is_empty() && malformed {
+            return Err(Error::InvalidResponse);
         }
     } else {
         let items = action == RivenAction::Items;

@@ -1,51 +1,60 @@
-use serde_json::{json, Value};
-use std::{
-    io::{BufRead, BufReader, Write},
-    os::windows::process::CommandExt,
-    process::{Child, Command, Stdio},
-    sync::Mutex,
+//! Tauri market entry points. One shared HTTP client/rate limiter; public feed
+//! and private WS own separate background workers. No subprocesses.
+use aaframe_market_public::{
+    account::actor::Actor, command::PublicCommand, feed::Feed, PublicMarket,
 };
-static WORKER: Mutex<Option<Child>> = Mutex::new(None);
+use serde_json::{json, Value};
+use std::sync::{Arc, OnceLock};
 
-fn start() -> Result<Child, String> {
-    let dir = std::env::current_exe()
-        .map_err(|_| "无法定位运行时")?
-        .parent()
-        .ok_or("运行目录无效")?
-        .join("runtime");
-    Command::new(dir.join("node.exe"))
-        .arg(dir.join("wm-worker.cjs"))
-        .env_remove("NODE_OPTIONS")
-        .env_remove("NODE_PATH")
-        .env_remove("NODE_TLS_REJECT_UNAUTHORIZED")
-        .creation_flags(0x08000000)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "无法启动 WM 服务".into())
+static PUBLIC: OnceLock<Result<Arc<PublicMarket>, String>> = OnceLock::new();
+static FEED: OnceLock<Result<Feed, String>> = OnceLock::new();
+static ACCOUNT: OnceLock<Result<Actor, String>> = OnceLock::new();
+
+pub(crate) fn public() -> Result<&'static Arc<PublicMarket>, String> {
+    PUBLIC
+        .get_or_init(|| {
+            PublicMarket::new()
+                .map(Arc::new)
+                .map_err(|_| "WM 服务不可用".into())
+        })
+        .as_ref()
+        .map_err(Clone::clone)
 }
-fn exchange(child: &mut Child, input: &Value) -> std::io::Result<Value> {
-    let stdin = child.stdin.as_mut().unwrap();
-    writeln!(stdin, "{}", input)?;
-    let mut line = String::new();
-    BufReader::new(child.stdout.as_mut().unwrap()).read_line(&mut line)?;
-    Ok(serde_json::from_str(&line)?)
+fn feed(pause: bool) -> Value {
+    if pause && FEED.get().is_none() {
+        return json!({"live":false,"paused":true,"rows":[],"activity":{}});
+    }
+    match FEED.get_or_init(|| Feed::new().map_err(|_| "WM 实时行情服务不可用".into())) {
+        Ok(feed) if pause => feed.pause(),
+        Ok(feed) => feed.poll(),
+        Err(e) => json!({"live":false,"paused":pause,"rows":[],"activity":{},"error":e}),
+    }
 }
-#[tauri::command]
-pub async fn wm_account(
-    window: tauri::Window,
+fn private(
+    market: &Arc<PublicMarket>,
     action: String,
     email: Option<String>,
     password: Option<String>,
-    slug: Option<String>,
-    change: Option<Value>,
-    force: Option<bool>,
-    pause: Option<bool>,
-) -> Result<Value, String> {
-    if window.label() != "main"
-        || !matches!(
-            action.as_str(),
+    change: Value,
+) -> Value {
+    match ACCOUNT.get_or_init(|| {
+        Actor::start(market.clone()).map_err(|e| {
+            if matches!(e, aaframe_market_public::account::Error::UnsafeLogging) {
+                "WM 认证日志保护未就绪".into()
+            } else {
+                "WM 账号服务不可用".into()
+            }
+        })
+    }) {
+        Ok(actor) => actor.invoke(action, email, password, change),
+        Err(e) => json!({"connected":false,"user":"","status":"","warning":"","error":e}),
+    }
+}
+
+fn allowed(window: &str, action: &str) -> bool {
+    window == "main"
+        && matches!(
+            action,
             "login"
                 | "logout"
                 | "orders"
@@ -58,37 +67,73 @@ pub async fn wm_account(
                 | "recent"
                 | "book"
                 | "history"
-                | "pin" | "edit"
-                | "delete" | "rivenItems" | "rivenAttrs" | "rivenSearch" | "rivenMine"
-                | "rivenCreate" | "rivenUpdate" | "rivenClose"
+                | "pin"
+                | "edit"
+                | "delete"
+                | "rivenItems"
+                | "rivenAttrs"
+                | "rivenSearch"
+                | "rivenMine"
+                | "rivenCreate"
+                | "rivenUpdate"
+                | "rivenClose"
         )
-    {
+}
+
+#[tauri::command]
+pub async fn wm_account(
+    window: tauri::Window,
+    action: String,
+    email: Option<String>,
+    password: Option<String>,
+    slug: Option<String>,
+    change: Option<Value>,
+    force: Option<bool>,
+    pause: Option<bool>,
+) -> Result<Value, String> {
+    use zeroize::Zeroizing;
+    // Authorization boundary unchanged; reject non-main requests before touching the client
+    // (including public requests), and keep credential strings out of logs.
+    let password = Zeroizing::new(password);
+    let email = Zeroizing::new(email);
+    if !allowed(window.label(), &action) {
         return Err("请求无效".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let mut worker = WORKER.lock().map_err(|_| "WM 服务忙")?;
-        if worker.is_none() {
-            *worker = Some(start()?);
-        }
-        if matches!(
-            action.as_str(),
-            "login" | "orders" | "recent" | "book" | "history" | "pin" | "edit" | "delete" | "rivenItems" | "rivenAttrs" | "rivenSearch" | "rivenMine"
-                | "rivenCreate" | "rivenUpdate" | "rivenClose"
+        let market = public()?;
+        let change = change.unwrap_or(Value::Null);
+        if let Some(command) = PublicCommand::parse(
+            &action,
+            slug.as_deref(),
+            &change,
+            force.unwrap_or_default(),
+            pause.unwrap_or_default(),
         ) {
-            crate::prices::wait_wm()?;
+            return Ok(command.run(market, feed));
         }
-        let input =
-            json!({"action":action,"email":email,"password":password,"slug":slug,"change":change,"force":force,"pause":pause});
-        let result = exchange(worker.as_mut().unwrap(), &input);
-        if result.is_err() {
-            if let Some(mut child) = worker.take() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-            return Ok(json!({"connected":false,"error":"WM 服务已断开，请重新登录"}));
-        }
-        result.map_err(|_| "WM 服务异常".to_string())
+        Ok(private(
+            market,
+            action,
+            email.as_ref().cloned(),
+            password.as_ref().cloned(),
+            change,
+        ))
     })
     .await
     .map_err(|_| "WM 服务异常".to_string())?
+}
+
+#[test]
+fn market_window_allowlist_unchanged() {
+    assert!(allowed("main", "feed"));
+    assert!(allowed("main", "restore"));
+    assert!(allowed("main", "rivenMine"));
+    assert!(!allowed("main", "arbitrary"));
+    assert!(!allowed("rewards", "feed"));
+    assert!(!allowed("rewards", "restore"));
+}
+
+#[test]
+fn actual_host_feature_tree_disables_credential_frame_debug() {
+    assert!(aaframe_market_public::account::Account::credentials_logging_protected());
 }

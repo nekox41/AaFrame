@@ -289,3 +289,44 @@ fn matching_status_ack_required() {
     wire.close();
     t.join().unwrap();
 }
+
+#[test]
+fn ordinary_order_replies_never_echo_auth_even_after_rotation() {
+    const NEW: &str = "synthetic-rotated-token";
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let t = thread::spawn(move || {
+        for leaked in [TOKEN, NEW] {
+            let (mut s, _) = l.accept().unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut reader = BufReader::new(&s);
+            loop {
+                let mut header = String::new();
+                if reader.read_line(&mut header).unwrap() == 0 || header == "\r\n" {
+                    break;
+                }
+            }
+            let doc = json!({"data":[{"id":ID,"visible":true,"subtype":format!("echo-{leaked}")}]})
+                .to_string();
+            write!(s,"HTTP/1.1 200 OK\r\nContent-Length: {}\r\nAuthorization: JWT {NEW}\r\nConnection: close\r\n\r\n{doc}",doc.len()).unwrap();
+        }
+    });
+    let store = Memory::default();
+    let mut a = Account::make(
+        Arc::new(PublicMarket::with_agent(
+            url,
+            crate::agent(Duration::from_secs(2)).build(),
+            Duration::ZERO,
+        )),
+        Box::new(store),
+        wire::Status::new("ws://127.0.0.1:0/socket".into()),
+    );
+    a.secret = Some(Secret::new(TOKEN.into(), "Synthetic".into(), "pc".into()).unwrap());
+    for _ in 0..2 {
+        assert_eq!(a.orders(), Err(Error::InvalidResponse));
+        assert!(a.mine.is_empty());
+    }
+    assert!(!a.snapshot().to_string().contains(NEW));
+    assert!(Secret::new(TOKEN.into(), format!("echo-{TOKEN}"), "pc".into()).is_err());
+    t.join().unwrap();
+}

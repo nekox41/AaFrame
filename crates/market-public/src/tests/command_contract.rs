@@ -99,3 +99,35 @@ fn private_and_unknown_commands_never_reach_public_dispatch() {
         );
     }
 }
+
+#[test]
+fn ducats_batch_cannot_bypass_interactive_quotes_throttle() {
+    let f = Fixture::fast(vec![
+        ok(r#"{"payload":{"previous_hour":[]}}"#),
+        Answer(429, "Retry-After: 12\r\n", "{}", Duration::ZERO),
+    ]);
+    assert_eq!(
+        f.client.ducats().unwrap()["payload"]["previous_hour"],
+        json!([])
+    );
+    assert_eq!(f.count(), 1);
+    assert_eq!(
+        f.client.get(Request::LowestSell("sample")),
+        Err(Error::RateLimited {
+            status: 429,
+            retry_after: Duration::from_secs(12)
+        })
+    );
+    assert!(matches!(
+        f.client.ducats(),
+        Err(Error::RateLimited { status: 429, .. })
+    ));
+    assert!(matches!(
+        f.client.get(Request::Book("sample")),
+        Err(Error::RateLimited { status: 429, .. })
+    ));
+    assert_eq!(f.count(), 2);
+    let reqs = f.requests.lock().unwrap();
+    assert!(reqs[0].starts_with("GET /v1/tools/ducats HTTP/"));
+    assert!(!reqs[0].to_ascii_lowercase().contains("authorization:"));
+}

@@ -78,7 +78,8 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     ));
     {
         let mut f = fs::File::create(&tmp).map_err(|e| format!("无法创建临时文件: {e}"))?;
-        f.write_all(bytes).map_err(|e| format!("写入临时文件失败: {e}"))?;
+        f.write_all(bytes)
+            .map_err(|e| format!("写入临时文件失败: {e}"))?;
         f.sync_all().map_err(|e| format!("刷盘失败: {e}"))?;
     }
     if let Err(_) = fs::rename(&tmp, path) {
@@ -154,7 +155,12 @@ fn load_from_dir(dir: &Path) -> Value {
         }
     };
     let estimates = match read_json_file(&est_path, MAX_ESTIMATES_BYTES) {
-        Ok(Some(v)) if v.get("version").and_then(Value::as_u64) == Some(CACHE_VERSION) && v.get("items").is_some_and(Value::is_object) => v,
+        Ok(Some(v))
+            if v.get("version").and_then(Value::as_u64) == Some(CACHE_VERSION)
+                && v.get("items").is_some_and(Value::is_object) =>
+        {
+            v
+        }
         Ok(None) => json!({"version": CACHE_VERSION, "items": {}}),
         Err(e) => {
             return json!({
@@ -183,7 +189,11 @@ fn load_from_dir(dir: &Path) -> Value {
     })
 }
 
-fn save_to_dir(dir: &Path, metadata: Option<&Value>, estimates: Option<&Value>) -> Result<(), String> {
+fn save_to_dir(
+    dir: &Path,
+    metadata: Option<&Value>,
+    estimates: Option<&Value>,
+) -> Result<(), String> {
     if let Some(est) = estimates {
         if !est.is_object() || !est.get("items").is_some_and(Value::is_object) {
             return Err("估值数据结构无效".into());
@@ -254,20 +264,30 @@ pub async fn market_fetch_batch(source: String, date: Option<String>) -> Result<
     tauri::async_runtime::spawn_blocking(move || {
         let (url, limit, timeout) = allowlisted_url(&source, date.as_deref())?;
         if source == "ducats" {
-            crate::prices::wait_wm()?;
+            use aaframe_market_public::Error;
+            let fetched_at=now_ms();
+            let result=crate::market::public()?.ducats();
+            return Ok(match result {
+                Ok(doc)=>json!({"ok":true,"status":200,"body":doc.to_string(),"source":source,"date":date,"fetchedAt":fetched_at}),
+                Err(Error::RateLimited{status,retry_after})=>json!({"ok":false,"status":status,
+                    "kind":if status==509 {"bandwidth_limited"}else{"rate_limited"},
+                    "retryAfterSec":retry_after.as_secs().max(1),"error":format!("HTTP {status}"),"fetchedAt":fetched_at}),
+                Err(Error::Http(status))=>json!({"ok":false,"status":status,
+                    "kind":match status{404=>"not_found",500..=599=>"server_error",_=>"http_error"},
+                    "error":format!("HTTP {status}"),"fetchedAt":fetched_at}),
+                Err(Error::InvalidResponse)=>json!({"ok":false,"status":200,"kind":"invalid_content","error":"返回内容异常（非 JSON）","fetchedAt":fetched_at}),
+                Err(_)=>json!({"ok":false,"status":0,"kind":"network_error","error":"网络连接失败或超时","fetchedAt":fetched_at}),
+            });
         }
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(10))
             .timeout(timeout)
             .redirects(0)
             .build();
-        let mut req = agent
+        let req = agent
             .get(&url)
             .set("Accept", "application/json")
             .set("User-Agent", "AaWarframeTools/0.2.21");
-        if source == "ducats" {
-            req = req.set("Platform", "pc").set("Language", "en");
-        }
         let fetched_at = now_ms();
         match req.call() {
             Ok(resp) => {
@@ -364,7 +384,10 @@ mod tests {
 
         let loaded = load_from_dir(&dir);
         assert_eq!(loaded["ok"], true);
-        assert_eq!(loaded["metadata"]["relicsRun"]["observedDate"], "2026-12-25");
+        assert_eq!(
+            loaded["metadata"]["relicsRun"]["observedDate"],
+            "2026-12-25"
+        );
         assert_eq!(loaded["estimates"]["items"]["id1|0|"]["price"], 8);
 
         fs::write(dir.join("estimates-v1.json"), b"{broken json").unwrap();

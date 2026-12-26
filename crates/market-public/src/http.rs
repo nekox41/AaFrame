@@ -3,6 +3,16 @@ use serde_json::{json, Value};
 use std::{io::Read, time::Duration};
 
 impl PublicMarket {
+    /// The historical ducats batch uses the *same* HTTP client, backoff, and permit
+    /// as interactive quotes and private account. No caller-supplied path or headers.
+    pub fn ducats(&self) -> Result<std::sync::Arc<Value>, Error> {
+        const PATH: &str = "/v1/tools/ducats";
+        self.cached_policy(PATH, Duration::ZERO, true, || {
+            self.document_with_limit(PATH, "en", None, 5 * 1024 * 1024)
+        })
+        .map(|(v, _)| v)
+    }
+
     pub(super) fn fetch(&self, req: Request<'_>, path: &str) -> Result<(Value, usize), Error> {
         let (doc, size) = self.document(path, "en", Some(req))?;
         if matches!(req, Request::Book(_)) && size == 0 {
@@ -16,6 +26,16 @@ impl PublicMarket {
         path: &str,
         language: &str,
         request: Option<Request<'_>>,
+    ) -> Result<(Value, usize), Error> {
+        self.document_with_limit(path, language, request, MAX_BODY)
+    }
+
+    fn document_with_limit(
+        &self,
+        path: &str,
+        language: &str,
+        request: Option<Request<'_>>,
+        limit: usize,
     ) -> Result<(Value, usize), Error> {
         let res = match self
             .agent
@@ -55,10 +75,10 @@ impl PublicMarket {
         }
         let mut bytes = Vec::new();
         res.into_reader()
-            .take((MAX_BODY + 1) as u64)
+            .take((limit + 1) as u64)
             .read_to_end(&mut bytes)
             .map_err(|_| Error::Network)?;
-        if bytes.len() > MAX_BODY {
+        if bytes.len() > limit {
             return Err(Error::InvalidResponse);
         }
         let doc = serde_json::from_slice(&bytes).map_err(|_| Error::InvalidResponse)?;

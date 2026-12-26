@@ -1,0 +1,121 @@
+{
+  "doc": {
+    "payload": {
+      "auctions": [
+        {
+          "id": "safe",
+          "owner": {
+            "ingame_name": "Synthetic",
+            "status": "online"
+          },
+          "item": {
+            "type": "riven",
+            "weapon_url_name": "sample",
+            "name": "Example",
+            "mod_rank": 8,
+            "attributes": [
+              {
+                "url_name": "critical_chance",
+                "positive": true,
+                "value": 100
+              },
+              {
+                "url_name": "critical_damage",
+                "positive": true,
+                "value": 90
+              }
+            ]
+          },
+          "starting_price": 50,
+          "visible": true
+        },
+        {
+          "item": {
+            "type": "riven",
+            "weapon_url_name": "sample",
+            "name": "Example",
+            "mod_rank": 8,
+            "attributes": [
+              null
+            ]
+          },
+          "id": "bad0"
+        },
+        {
+          "item": {
+            "type": "riven",
+            "weapon_url_name": "sample",
+            "name": "Example",
+            "mod_rank": 8,
+            "attributes": [
+              {}
+            ]
+          },
+          "id": "bad1"
+        },
+        {
+          "item": {
+            "type": "riven",
+            "weapon_url_name": "sample",
+            "name": "Example",
+            "mod_rank": 8,
+            "attributes": [
+              {
+                "url_name": "zoom",
+                "positive": false,
+                "value": "bad"
+              }
+            ]
+          },
+          "id": "bad2"
+        },
+        {
+          "item": {
+            "type": "riven",
+            "weapon_url_name": "sample",
+            "name": "Example",
+            "mod_rank": 8,
+            "attributes": [
+              {
+                "url_name": "zoom",
+                "value": -10
+              }
+            ]
+          },
+          "id": "bad3"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "rows": [
+      {
+        "id": "safe",
+        "owner": {
+          "ingame_name": "Synthetic",
+          "status": "online"
+        },
+        "item": {
+          "type": "riven",
+          "weapon_url_name": "sample",
+          "name": "Example",
+          "mod_rank": 8,
+          "attributes": [
+            {
+              "url_name": "critical_chance",
+              "positive": true,
+              "value": 100
+            },
+            {
+              "url_name": "critical_damage",
+              "positive": true,
+              "value": 90
+            }
+          ]
+        },
+        "starting_price": 50,
+        "visible": true
+      }
+    ]
+  }
+}

@@ -10,6 +10,8 @@ legacy-ocr-dev = []
 [build-dependencies]
 tauri-build="2"
 [dependencies]
+aaframe-market-public = { path = "crates/market-public" }
+zeroize = "1"
 aaframe-ocr-runtime = { path = "crates/ocr-runtime" }
 tauri = { version = "2", features = ["tray-icon"] }
 serde_json="1"
