@@ -1,5 +1,6 @@
 //! Read-only public market client. Keep a single instance at the future app boundary;
 //! call its blocking methods off the UI thread. No URL, JWT or account input.
+pub mod account;
 mod cache;
 pub mod feed;
 mod http;

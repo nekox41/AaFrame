@@ -11,3 +11,8 @@ native-tls = "0.2"
 
 tungstenite = { version = "0.28", default-features = false, features = ["handshake", "native-tls"] }
 uuid = { version = "1", features = ["v4"] }
+zeroize = "1"
+log = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
