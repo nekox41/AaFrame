@@ -1,0 +1,426 @@
+name: AaFrame Windows synthetic detector diagnostic
+on:
+  push:
+    branches: [ci/windows-synthetic-diagnosis]
+    paths: ['.github/workflows/aaframe-windows-det-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: feba730bf2ef3bf38dc1df261047929a85efb3ca
+          persist-credentials: false
+      - name: Regenerate one synthetic Windows fixture and record provenance
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $font = Join-Path $env:WINDIR 'Fonts/msyh.ttc'
+          if (!(Test-Path -LiteralPath $font -PathType Leaf)) { throw 'Original Windows fixture font unavailable' }
+          $root = Join-Path $env:RUNNER_TEMP 'aa-det-synthetic'
+          $out = Join-Path $root 'share'
+          New-Item -ItemType Directory -Path $root,$out | Out-Null
+          $venv = Join-Path $root 'venv'
+          py -3.12 -m venv $venv
+          if ($LASTEXITCODE) { throw 'Python 3.12 unavailable' }
+          $python = Join-Path $venv 'Scripts/python.exe'
+          & $python -m pip install Pillow==11.3.0
+          if ($LASTEXITCODE) { throw 'Pillow installation failed' }
+          $fixtures = Join-Path $root 'generated'
+          & $python scripts/ocr-baseline/fixtures.py --output $fixtures --font $font
+          if ($LASTEXITCODE) { throw 'Synthetic fixture generation failed' }
+          $manifest = Get-Content -LiteralPath (Join-Path $fixtures 'manifest.json') -Raw | ConvertFrom-Json
+          $entries = @($manifest.cases | Where-Object { $_.id -eq 'riven-zarr-1440p' -and $_.source -eq 'synthetic' })
+          if ($entries.Count -ne 1 -or $entries[0].input -ne 'riven-zarr-1440p.png') { throw 'Unexpected fixture' }
+          $entry = $entries[0]
+          $png = Join-Path $fixtures $entry.input
+          $pngSha = (Get-FileHash -LiteralPath $png -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($pngSha -ne $entry.sha256) { throw 'Fixture hash differs from generator manifest' }
+          Copy-Item -LiteralPath $png -Destination $out
+          $details = @'
+          {
+            "sourceRun": "https://github.com/nekox41/AaFrame/actions/runs/51983385694/job/160724812082",
+            "detector": "62ccc2e5c493411f46d5974c4db499823df471e8",
+            "recognizer": "48daf204fc875cc204b354804b6084b809224640",
+            "case": "riven-zarr-1440p",
+            "rows": [
+              {
+                "row": 0,
+                "old_quad": [
+                  [
+                    1142,
+                    698
+                  ],
+                  [
+                    1415,
+                    693
+                  ],
+                  [
+                    1416,
+                    743
+                  ],
+                  [
+                    1143,
+                    748
+                  ]
+                ],
+                "rust_quad": [
+                  [
+                    1142,
+                    698
+                  ],
+                  [
+                    1415,
+                    693
+                  ],
+                  [
+                    1416,
+                    743
+                  ],
+                  [
+                    1143,
+                    748
+                  ]
+                ],
+                "old_crop_shape": [
+                  50,
+                  273,
+                  3
+                ],
+                "rust_crop_shape": [
+                  50,
+                  273,
+                  3
+                ],
+                "mae": 0.000611,
+                "legacy_read_old_and_rust_crops": [
+                  [
+                    "沙皇 Visitis",
+                    0.96915
+                  ],
+                  [
+                    "沙皇 Visitis",
+                    0.96915
+                  ]
+                ],
+                "rust_read_old_and_rust_crops": [
+                  [
+                    "沙皇 Visitis",
+                    0.96915
+                  ],
+                  [
+                    "沙皇 Visitis",
+                    0.96915
+                  ]
+                ],
+                "rust_rec_exit": 0
+              },
+              {
+                "row": 1,
+                "old_quad": [
+                  [
+                    1060,
+                    804
+                  ],
+                  [
+                    1305,
+                    804
+                  ],
+                  [
+                    1305,
+                    843
+                  ],
+                  [
+                    1060,
+                    843
+                  ]
+                ],
+                "rust_quad": [
+                  [
+                    1061,
+                    804
+                  ],
+                  [
+                    1306,
+                    804
+                  ],
+                  [
+                    1306,
+                    843
+                  ],
+                  [
+                    1061,
+                    843
+                  ]
+                ],
+                "old_crop_shape": [
+                  39,
+                  245,
+                  3
+                ],
+                "rust_crop_shape": [
+                  39,
+                  245,
+                  3
+                ],
+                "mae": 16.299634,
+                "legacy_read_old_and_rust_crops": [
+                  [
+                    "+123.4% ",
+                    0.97331
+                  ],
+                  [
+                    "+123.4% ",
+                    0.94874
+                  ]
+                ],
+                "rust_read_old_and_rust_crops": [
+                  [
+                    "+123.4% ",
+                    0.97331
+                  ],
+                  [
+                    "+123.4% ",
+                    0.94874
+                  ]
+                ],
+                "rust_rec_exit": 0
+              },
+              {
+                "row": 2,
+                "old_quad": [
+                  [
+                    1285,
+                    803
+                  ],
+                  [
+                    1503,
+                    803
+                  ],
+                  [
+                    1503,
+                    846
+                  ],
+                  [
+                    1285,
+                    846
+                  ]
+                ],
+                "rust_quad": [
+                  [
+                    1285,
+                    803
+                  ],
+                  [
+                    1503,
+                    803
+                  ],
+                  [
+                    1503,
+                    846
+                  ],
+                  [
+                    1285,
+                    846
+                  ]
+                ],
+                "old_crop_shape": [
+                  43,
+                  218,
+                  3
+                ],
+                "rust_crop_shape": [
+                  43,
+                  218,
+                  3
+                ],
+                "mae": 0,
+                "legacy_read_old_and_rust_crops": [
+                  [
+                    "暴击几率",
+                    0.99913
+                  ],
+                  [
+                    "暴击几率",
+                    0.99913
+                  ]
+                ],
+                "rust_read_old_and_rust_crops": [
+                  [
+                    "暴击几率",
+                    0.99913
+                  ],
+                  [
+                    "暴击几率",
+                    0.99913
+                  ]
+                ],
+                "rust_rec_exit": 0
+              },
+              {
+                "row": 3,
+                "old_quad": [
+                  [
+                    1129,
+                    902
+                  ],
+                  [
+                    1426,
+                    898
+                  ],
+                  [
+                    1427,
+                    948
+                  ],
+                  [
+                    1130,
+                    952
+                  ]
+                ],
+                "rust_quad": [
+                  [
+                    1129,
+                    902
+                  ],
+                  [
+                    1426,
+                    898
+                  ],
+                  [
+                    1427,
+                    948
+                  ],
+                  [
+                    1130,
+                    952
+                  ]
+                ],
+                "old_crop_shape": [
+                  50,
+                  297,
+                  3
+                ],
+                "rust_crop_shape": [
+                  50,
+                  297,
+                  3
+                ],
+                "mae": 0.000561,
+                "legacy_read_old_and_rust_crops": [
+                  [
+                    "-56.7% 伤害",
+                    0.9547
+                  ],
+                  [
+                    "-56.7% 伤害",
+                    0.95468
+                  ]
+                ],
+                "rust_read_old_and_rust_crops": [
+                  [
+                    "-56.7% 伤害",
+                    0.9547
+                  ],
+                  [
+                    "-56.7% 伤害",
+                    0.95468
+                  ]
+                ],
+                "rust_rec_exit": 0
+              },
+              {
+                "row": 4,
+                "old_quad": [
+                  [
+                    1188,
+                    1016
+                  ],
+                  [
+                    1370,
+                    1014
+                  ],
+                  [
+                    1370,
+                    1061
+                  ],
+                  [
+                    1188,
+                    1063
+                  ]
+                ],
+                "rust_quad": [
+                  [
+                    1188,
+                    1016
+                  ],
+                  [
+                    1370,
+                    1014
+                  ],
+                  [
+                    1370,
+                    1061
+                  ],
+                  [
+                    1188,
+                    1063
+                  ]
+                ],
+                "old_crop_shape": [
+                  47,
+                  182,
+                  3
+                ],
+                "rust_crop_shape": [
+                  47,
+                  182,
+                  3
+                ],
+                "mae": 0,
+                "legacy_read_old_and_rust_crops": [
+                  [
+                    "段位 12",
+                    0.95359
+                  ],
+                  [
+                    "段位 12",
+                    0.95359
+                  ]
+                ],
+                "rust_read_old_and_rust_crops": [
+                  [
+                    "段位 12",
+                    0.95359
+                  ],
+                  [
+                    "段位 12",
+                    0.95359
+                  ]
+                ],
+                "rust_rec_exit": 0
+              }
+            ]
+          }
+          '@
+          $details | Set-Content -Encoding utf8 -LiteralPath (Join-Path $out 'det-geometry-from-prior-run.json')
+          @{
+            fixture = $entry
+            generator = (git rev-parse HEAD)
+            config = 'windows-2022; Pillow 11.3.0; local Windows Microsoft YaHei msyh.ttc'
+            python = ((& $python --version) | Out-String).Trim()
+            runner_image_os = $env:ImageOS
+            runner_image_version = $env:ImageVersion
+            font_sha256 = (Get-FileHash -LiteralPath $font -Algorithm SHA256).Hash.ToLowerInvariant()
+            png_sha256 = $pngSha
+            note = 'The PNG was regenerated with matching fixture source/font path and Pillow version. Prior diagnostic run did not log a PNG hash, so byte-level equality across runs is not established. No model data, font files, user screenshots or credentials are included.'
+          } | ConvertTo-Json -Depth 8 | Tee-Object -FilePath (Join-Path $out 'provenance.json')
+          "AA_DIAG_DIR=$out" | Add-Content $env:GITHUB_ENV
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-riven-windows-det-parity
+          path: ${{ env.AA_DIAG_DIR }}
+          if-no-files-found: error
+          retention-days: 1
