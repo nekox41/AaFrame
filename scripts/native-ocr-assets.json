@@ -75,8 +75,8 @@
     {
       "localPath": "NOTICE.md",
       "path": "licenses/NOTICE.md",
-      "bytes": 2098,
-      "sha256": "045ac4434f4c49a67ef17e695ec730548f768b81790e81845fc786264b57db39"
+      "bytes": 2265,
+      "sha256": "aee356e5085ebd16d46c0b48d44121f7d8415b2684a838c7f3e4c2b98801dfcf"
     },
     {
       "localPath": "adler2-2.0.1-LICENSE.txt",
@@ -227,6 +227,12 @@
       "path": "licenses/zune-jpeg-and-zune-core-MIT.txt",
       "bytes": 1073,
       "sha256": "d30047bca3b516639339a3c279bb84c3483124fb5a9dafe3c75056a85090e745"
+    },
+    {
+      "localPath": "OpenCV-CALIPERS-BSD.txt",
+      "path": "licenses/OpenCV-CALIPERS-BSD.txt",
+      "bytes": 1664,
+      "sha256": "80c61a319408bc3d9209679c8c9c2017cc74bc32948d139284e291e911eac042"
     }
   ],
   "ortWheel": {

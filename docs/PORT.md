@@ -18,7 +18,7 @@
 
 ### 使用系统环境
 
-编译使用 Rust stable-gnu、GCC、windres 和开发用 Node.js。按 [原生 OCR 打包说明](NATIVE-OCR-PACKAGING.md) 准备两份固定版本资源，使用 build.ps1 的 -NativeSourceZip、-OrtWheel 参数（或 AA_NATIVE_OCR_ZIP、AA_ORT_WHEEL）。新版本默认从 exe 旁的 runtime/ocr-native 加载已验证的 ORT CPU 库和模型，Windows 需要官方 VC++ x64 运行库和 WebView2。侧栏读取同一个后台识别工作线程的状态，空闲时可重新加载会话。旧 Python/本地 HTTP OCR 不进入新候选；仅显式设置 AA_OCR_BACKEND=legacy、AA_OCR_ROOT=旧版公开运行目录时供开发对照。诊断日志位于 LOCALAPPDATA/AaWarframe/app.log。
+编译使用 Rust stable-gnu、GCC、windres 和开发用 Node.js。按 [原生 OCR 打包说明](NATIVE-OCR-PACKAGING.md) 准备两份固定版本资源，使用 build.ps1 的 -NativeSourceZip、-OrtWheel 参数（或 AA_NATIVE_OCR_ZIP、AA_ORT_WHEEL）。新版本默认从 exe 旁的 runtime/ocr-native 加载已验证的 ORT CPU 库和模型，Windows 需要官方 VC++ x64 运行库和 WebView2。侧栏读取同一个后台识别工作线程的状态，空闲时可重新加载会话。旧 Python/本地 HTTP OCR 不进入新候选；仅用非 Release 的 cargo build --features legacy-ocr-dev 构建且显式设置 AA_OCR_BACKEND=legacy、AA_OCR_ROOT=旧版公开运行目录时供开发对照。诊断日志位于 LOCALAPPDATA/AaWarframe/app.log。
 
 粘贴 PNG/JPEG 路径后点击开始识别。留空时请在三秒内切回游戏。勾选自动识别后跟读当前用户 Warframe/EE.log 的新增行，匹配 Got rewards 后延迟 650 毫秒请求前台截图。成功后显示 12 秒置顶窗。精炼和紫卡仅展示服务返回数据。
 

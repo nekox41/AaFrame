@@ -553,3 +553,6 @@ mod tests {
         assert!(Account::credentials_logging_protected());
     }
 }
+
+#[cfg(test)]
+mod legacy_replay;

@@ -1,11 +1,14 @@
 //! Desktop file/live OCR commands; default is the verified native worker.
-//! The old loopback path is available only by explicit developer choice.
+//! The old loopback path is compiled only in an explicit debug development build.
+#[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
 mod legacy;
 use crate::{capture, now_ms, trace, LAST_HIT};
 use aaframe_ocr_runtime::Worker;
 use serde_json::{json, Value};
+#[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
+use std::fs;
 use std::{
-    env, fs,
+    env,
     path::{Path, PathBuf},
     sync::OnceLock,
     time::{Duration, Instant},
@@ -14,14 +17,22 @@ use std::{
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Backend {
     Native,
+    #[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
     Legacy,
 }
 fn selected() -> Result<Backend, String> {
     match env::var("AA_OCR_BACKEND") {
-        Err(env::VarError::NotPresent) => Ok(Backend::Native),
-        Ok(s) if s == "native" => Ok(Backend::Native),
-        Ok(s) if s == "legacy" => Ok(Backend::Legacy),
-        _ => Err("未知 OCR 后端；请使用 native 或显式 legacy 开发对照".into()),
+        Err(env::VarError::NotPresent) => selected_name(None),
+        Ok(s) => selected_name(Some(&s)),
+        Err(_) => Err("OCR 后端配置无效".into()),
+    }
+}
+fn selected_name(value: Option<&str>) -> Result<Backend, String> {
+    match value {
+        None | Some("native") => Ok(Backend::Native),
+        #[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
+        Some("legacy") => Ok(Backend::Legacy),
+        _ => Err("当前构建不支持指定 OCR 后端；正式版仅使用 native".into()),
     }
 }
 fn native() -> Result<&'static Worker, String> {
@@ -47,6 +58,7 @@ fn process(path: &Path, kind: &str, deadline: Instant) -> Result<Value, String> 
         Backend::Native => native()?
             .process(path, kind, deadline)
             .map_err(|e| e.to_string()),
+        #[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
         Backend::Legacy => legacy::process(path, kind, deadline),
     }
 }
@@ -63,6 +75,7 @@ pub(crate) async fn model_status(restart: bool) -> Result<Value, String> {
             }
             Ok(value)
         }
+        #[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
         Backend::Legacy => legacy::model_health(restart),
     })
     .await
@@ -170,7 +183,7 @@ pub(crate) async fn recognize(
         if !matches!(kind.as_str(), "reward" | "refinement" | "riven") {
             return Err("未知模式".into());
         }
-        let mut result: Value = if path.is_empty() {
+        let result: Value = if path.is_empty() {
             live_frame(&kind, trigger)?
         } else {
             let p = PathBuf::from(&path);
@@ -198,31 +211,46 @@ pub(crate) async fn recognize(
                 .unwrap_or("未识别，请确认游戏位于前台")
                 .into());
         }
-        if selected()? == Backend::Legacy {
-            if let Some(names) = result["replacements"].as_array() {
-                let dict =
-                    fs::read(legacy::root().join("item-translations.normalized.runtime.json"))
-                        .ok()
-                        .and_then(|bytes| {
-                            serde_json::from_slice::<Vec<(String, String)>>(&bytes).ok()
-                        })
-                        .unwrap_or_default();
-                let labels: Vec<_> = names
-                    .iter()
-                    .map(|value| {
-                        let name = value.as_str().unwrap_or_default();
-                        dict.iter()
-                            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-                            .map(|(_, zh)| zh.as_str())
-                            .unwrap_or(name)
-                            .to_owned()
-                    })
-                    .collect();
-                result["labels"] = json!(labels);
-            }
-        }
+        #[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
+        let result = legacy_labels(result)?;
         Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
+fn legacy_labels(mut result: Value) -> Result<Value, String> {
+    if selected()? == Backend::Legacy {
+        if let Some(names) = result["replacements"].as_array() {
+            let dict = fs::read(legacy::root().join("item-translations.normalized.runtime.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Vec<(String, String)>>(&bytes).ok())
+                .unwrap_or_default();
+            let labels: Vec<_> = names
+                .iter()
+                .map(|value| {
+                    let name = value.as_str().unwrap_or_default();
+                    dict.iter()
+                        .find(|(key, _)| key.eq_ignore_ascii_case(name))
+                        .map(|(_, zh)| zh.as_str())
+                        .unwrap_or(name)
+                        .to_owned()
+                })
+                .collect();
+            result["labels"] = json!(labels);
+        }
+    }
+    Ok(result)
+}
+
+#[test]
+fn explicit_legacy_is_only_in_opt_in_debug_builds() {
+    assert!(matches!(selected_name(None), Ok(Backend::Native)));
+    assert!(matches!(selected_name(Some("native")), Ok(Backend::Native)));
+    assert!(selected_name(Some("unknown")).is_err());
+    #[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
+    assert!(matches!(selected_name(Some("legacy")), Ok(Backend::Legacy)));
+    #[cfg(not(all(feature = "legacy-ocr-dev", debug_assertions)))]
+    assert!(selected_name(Some("legacy")).is_err());
 }

@@ -119,3 +119,63 @@ fn perspective_crop_keeps_rgb_and_rotates_tall_lines_counterclockwise() {
     assert_eq!(clip.rgb[2], 8);
     assert!(geometry::crop(&f, [[0., 0.]; 4], &mut 0).is_err());
 }
+
+#[test]
+fn legacy_axis_rect_integer_truncation_from_yahei_synthetic_line() {
+    // Convex hull recovered from a generated 2560x1440 synthetic YaHei line
+    // (not from a game capture).  Legacy FP32 calipers normalize the 41 px
+    // horizontal edge to 0.99999994: x=1071.9998779..1294.9998779.
+    // Applying integer-rounded DB unclip to exact f64 [1072,1295] moved the
+    // whole crop one pixel right. Preserve the legacy expansion box.
+    let p = vec![
+        [1295., 815.],
+        [1295., 831.],
+        [1291., 832.],
+        [1250., 832.],
+        [1159., 831.],
+        [1085., 830.],
+        [1075., 829.],
+        [1073., 828.],
+        [1072., 827.],
+        [1072., 820.],
+        [1074., 818.],
+        [1076., 817.],
+        [1091., 816.],
+        [1240., 815.],
+    ];
+    let (q, _) = geometry::rect(p).unwrap();
+    assert_eq!(q[0][0].trunc(), 1071.);
+    assert_eq!(q[1][0].trunc(), 1294.);
+    let (q, _) = geometry::rect(geometry::expand(q)).unwrap();
+    assert_eq!(
+        q.map(|p| p.map(f64::round_ties_even)),
+        [[1060., 804.], [1305., 804.], [1305., 843.], [1060., 843.]]
+    );
+}
+
+#[test]
+fn legacy_axis_sweep_uses_visited_edges_not_the_global_smallest_norm() {
+    // Noto Sans CJK synthetic refinement line. The 121 px edge would
+    // under-normalize if used, but is not chosen by the old caliper sweep.
+    let p = vec![
+        [395., 207.],
+        [396., 208.],
+        [396., 218.],
+        [395., 220.],
+        [355., 221.],
+        [280., 221.],
+        [277., 220.],
+        [275., 218.],
+        [274., 215.],
+        [273., 211.],
+        [273., 209.],
+        [274., 207.],
+    ];
+    let (q, _) = geometry::rect(p).unwrap();
+    assert_eq!(q, [[273., 207.], [396., 207.], [396., 221.], [273., 221.]]);
+    let (e, _) = geometry::rect(geometry::expand(q)).unwrap();
+    assert_eq!(
+        e.map(|p| p.map(f64::round_ties_even)),
+        [[264., 198.], [405., 198.], [405., 230.], [264., 230.]]
+    );
+}
