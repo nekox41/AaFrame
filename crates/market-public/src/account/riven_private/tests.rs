@@ -122,11 +122,15 @@ fn four_routes_validate_own_session_and_wire_shape() {
     let mut returned = item.clone();
     returned["internalToken"] = json!(TOKEN);
     returned["attributes"][0]["unsafe"] = json!(TOKEN);
+    returned["attributes"]
+        .as_array_mut()
+        .unwrap()
+        .push(Value::Null);
     let raw = json!({"payload":{"auctions":[
         {"id":A,"item":returned,"visible":false,"buyout_price":null,"starting_price":10,"owner":{"ingame_name":"de.mo#1","status":"offline","cookie":TOKEN}},
         {"id":B,"item":item,"owner":{"ingame_name":"Another"}},
         {"id":B,"item":item,"closed":true},{"id":B,"item":{"type":"lich"}},
-        {"id":B,"item":{"type":"riven","name":format!("echoed {TOKEN}")}}
+        {"id":B,"owner":{"ingame_name":"De.Mo#1"},"item":{"type":"riven","name":format!("echoed {TOKEN}"),"attributes":[]}}
     ]}});
     let path = format!("/v1/auctions/entry/{A}");
     let close = format!("{path}/close");
@@ -244,7 +248,7 @@ fn schemas_are_closed_and_bounds_match_worker() {
 #[test]
 fn logout_and_401_drop_ownership_even_for_same_username() {
     let path = "/v1/profile/de.mo%231/auctions";
-    let raw = json!({"payload":{"auctions":[{"id":A,"item":{"type":"riven"}}]}}).to_string();
+    let raw = json!({"payload":{"auctions":[{"id":A,"owner":{"ingame_name":"De.Mo#1"},"item":{"type":"riven","attributes":[]}}]}}).to_string();
     let (mut a, h) = setup(vec![
         case("GET", path, None, 200, &raw),
         case("GET", path, None, 401, TOKEN),
@@ -314,7 +318,7 @@ fn refreshed_ownership_and_redirects_are_closed() {
         "Location: http://{}/must-not-follow\r\n",
         checked.local_addr().unwrap()
     );
-    let raw = json!({"payload":{"auctions":[{"id":A,"item":{"type":"riven"}}]}}).to_string();
+    let raw = json!({"payload":{"auctions":[{"id":A,"owner":{"ingame_name":"De.Mo#1"},"item":{"type":"riven","attributes":[]}}]}}).to_string();
     let mut c = case("GET", path, None, 307, "");
     c.headers = redirect;
     let mut unavailable = case("GET", path, None, 503, TOKEN);
@@ -348,6 +352,57 @@ fn refreshed_ownership_and_redirects_are_closed() {
     assert_eq!(
         a.riven_private("rivenMine", &Value::Null),
         json!({"error":"WM 紫卡请求失败（503）","status":503,"login":false,"retryAfter":9})
+    );
+    h.join().unwrap();
+}
+
+#[test]
+fn no_owner_proof_no_mutation() {
+    let path = "/v1/profile/de.mo%231/auctions";
+    let raw=json!({"payload":{"auctions":[
+        {"id":A,"item":{"type":"riven","attributes":[]},"owner":{"ingame_name":"DE.MO#1"}},
+        {"id":B,"item":{"type":"riven","attributes":[]}},
+        {"id":"cccccccccccccccccccccccc","item":{"type":"riven","attributes":[]},"owner":{"ingame_name":null}},
+        {"id":"dddddddddddddddddddddddd","item":{"type":"riven","attributes":[]},"owner":{"ingame_name":""}},
+        {"id":"eeeeeeeeeeeeeeeeeeeeeeee","item":{"type":"riven","attributes":[]},"owner":{"ingame_name":"SomebodyElse"}}
+    ]}}).to_string();
+    let (mut a, h) = setup(vec![case("GET", path, None, 200, &raw)]);
+    let result = a.riven_private("rivenMine", &Value::Null);
+    assert_eq!(result["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(result["rows"][0]["id"], A);
+    for id in [
+        B,
+        "cccccccccccccccccccccccc",
+        "dddddddddddddddddddddddd",
+        "eeeeeeeeeeeeeeeeeeeeeeee",
+    ] {
+        assert_eq!(
+            a.riven_private("rivenClose", &json!({"id":id})),
+            json!({"error":"紫卡参数无效"})
+        );
+        assert_eq!(
+            a.riven_private(
+                "rivenUpdate",
+                &json!({"id":id,"starting_price":10,"buyout_price":null,"visible":false})
+            ),
+            json!({"error":"紫卡参数无效"})
+        );
+    }
+    h.join().unwrap();
+}
+
+#[test]
+fn malformed_only_auction_response_is_not_an_empty_book() {
+    let path = "/v1/profile/de.mo%231/auctions";
+    let raw=json!({"payload":{"auctions":[{"id":A,"owner":{"ingame_name":"De.Mo#1"},"item":{"type":"riven","attributes":[null]}}]}}).to_string();
+    let (mut a, h) = setup(vec![case("GET", path, None, 200, &raw)]);
+    assert_eq!(
+        a.riven_private("rivenMine", &Value::Null),
+        json!({"error":"紫卡数据暂不可用"})
+    );
+    assert_eq!(
+        a.riven_private("rivenClose", &json!({"id":A})),
+        json!({"error":"紫卡参数无效"})
     );
     h.join().unwrap();
 }

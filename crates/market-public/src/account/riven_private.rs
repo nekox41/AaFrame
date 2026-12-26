@@ -178,6 +178,7 @@ fn echoes(v: &Value, token: &str) -> bool {
 fn rows(doc: &Value, s: &Secret) -> Result<(Value, HashSet<String>), Error> {
     let mut rows = Vec::new();
     let mut owned = HashSet::new();
+    let mut malformed = false;
     for r in doc["payload"]["auctions"]
         .as_array()
         .ok_or(Error::InvalidRivenQuery)?
@@ -186,10 +187,9 @@ fn rows(doc: &Value, s: &Secret) -> Result<(Value, HashSet<String>), Error> {
             continue;
         }
         let owner = &r["owner"]["ingame_name"];
-        if !owner.is_null()
-            && !owner
-                .as_str()
-                .is_some_and(|n| n.is_empty() || n.eq_ignore_ascii_case(&s.user))
+        if !owner
+            .as_str()
+            .is_some_and(|n| !n.is_empty() && n.eq_ignore_ascii_case(&s.user))
         {
             continue;
         }
@@ -209,22 +209,34 @@ fn rows(doc: &Value, s: &Secret) -> Result<(Value, HashSet<String>), Error> {
                 "re_rolls",
             ],
         );
-        safe["attributes"] = Value::Array(match item.get("attributes") {
-            None | Some(Value::Null) => Vec::new(),
-            Some(Value::Array(a)) => a
-                .iter()
-                .map(|v| fields(v, &["url_name", "positive", "value"]))
-                .collect(),
-            _ => continue,
-        });
+        let Some(original) = item["attributes"].as_array() else {
+            malformed = true;
+            continue;
+        };
+        let attrs: Vec<_> = original
+            .iter()
+            .filter(|v| {
+                v["url_name"].as_str().is_some_and(attribute)
+                    && v["positive"].is_boolean()
+                    && v["value"].as_f64().is_some_and(f64::is_finite)
+            })
+            .map(|v| fields(v, &["url_name", "positive", "value"]))
+            .collect();
+        if !original.is_empty() && attrs.is_empty() {
+            malformed = true;
+            continue;
+        }
+        safe["attributes"] = Value::Array(attrs);
         row["item"] = safe;
         if echoes(&row, &s.token) {
             continue;
         }
-        if let Some(id) = id(&row["id"]) {
-            owned.insert(id.to_owned());
-        }
+        let Some(id) = id(&row["id"]) else { continue };
+        owned.insert(id.to_owned());
         rows.push(row);
+    }
+    if rows.is_empty() && malformed {
+        return Err(Error::InvalidResponse);
     }
     Ok((json!({"rows":rows}), owned))
 }
@@ -257,7 +269,8 @@ impl Account {
                         s.riven_ids = ids;
                         out
                     }
-                    Err(_) => json!({"error":"紫卡参数无效"}),
+                    Err(Error::InvalidRivenQuery) => json!({"error":"紫卡参数无效"}),
+                    Err(_) => json!({"error":"紫卡数据暂不可用"}),
                 }
             }
             Ok(_) => {
