@@ -4,10 +4,14 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 
 def main():
+    # Keep JSONL UTF-8 even when the Windows redirected console defaults to cp1252.
+    # The replay subprocess is independently decoded with strict UTF-8 below.
+    sys.stdout.reconfigure(encoding="utf-8", errors="strict", newline="\n")
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("exe", "native_root", "manifest"):
         p.add_argument(name, type=lambda s: Path(s).resolve(strict=True))
