@@ -14,7 +14,7 @@ fn worker(library: &Path, models: &Path, folder: &Path) -> Result<(), E> {
     let env = ort::init_from(library)?.with_telemetry(false).build()?;
     let mut session = RecognitionSession::open(&env, models)?;
     assert!(session.recognize(&[])?.is_empty());
-    let manifest = fs::read_to_string(folder.join("cases.txt"))?;
+    let manifest = fs::read_to_string(folder.join("cases.txt"))?.replace("\r\n", "\n");
     let mut ix = 0;
     for chunk in manifest.trim().split("\n\n") {
         let mut inputs = Vec::new();

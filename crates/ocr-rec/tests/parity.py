@@ -21,6 +21,8 @@ def run(args):
         if event in {"socket.connect", "socket.getaddrinfo", "socket.gethostbyname"}:
             raise RuntimeError(f"offline fixture: {event} denied")
     sys.addaudithook(offline)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     onnxruntime.disable_telemetry_events()
     sys.path.insert(0, str(args.legacy_ocr))
     from warframe_ocr import load_engine
@@ -56,7 +58,9 @@ def run(args):
             reference = recognizer(TextRecInput(img=imgs, return_word_box=False))
             want.extend(zip(reference.txts, reference.scores, strict=True))
             manifest.append("\n".join(lines))
-        (tmp / "cases.txt").write_text("\n\n".join(manifest), encoding="ascii")
+        manifest_file = tmp / "cases.txt"
+        # Explicit CRLF exercises Win32 newline behavior on every platform.
+        manifest_file.write_bytes("\r\n\r\n".join(s.replace("\n", "\r\n") for s in manifest).encode("ascii"))
 
         def invoke(model_dir):
             return subprocess.run([str(args.exe), str(args.library), str(model_dir), str(tmp)],
