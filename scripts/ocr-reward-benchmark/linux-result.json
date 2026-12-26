@@ -1,0 +1,783 @@
+{
+  "metadata": {
+    "machine": "Linux x64 Debian; AMD EPYC 9V74; 9 logical CPUs; shared cloud host; concurrent unrelated work not controlled",
+    "runtime": "Node 24.24.0, Python 3.12.16, RapidOCR 3.10.0, ONNX Runtime 1.32.0 (both), Noto Sans CJK",
+    "legacyReleaseSha256": "a306c9b52c4a4aaae04489607ebea70207b6df49ef0b37ef043f387dde002359",
+    "detSha256": "7104c7f5ba36f51d73e3a2bb1e19d22bb8b8fe8756e7f9db17618e64d85a0494",
+    "recSha256": "34d768d89c62b8c8a09b007594c05bdf90692d549126ba77f21d4774ee9b5d8a",
+    "keysSha256": "4a397ac2c0e82fb33cbae6932d0d7b295c6e41a43049c0280b32e553dddb40fd",
+    "translationTableSha256": "6e1d48f7370e7c37583edd3bc37e82e3bba45b6128a0f1158eb08bd5bee076e7",
+    "preparedCasesSha256": "f7c73c390e675987f901d75b9ffa3e82f8aae95da6e5b6a54c81bc0e846d7957",
+    "imageManifest": [
+      {
+        "file": "0.rgb",
+        "id": "reward-1-1080p",
+        "width": 1920,
+        "height": 1080,
+        "sha256": "82460fa67bb425fff2a221ef85fe6a1c032fd46714daeb850f0446fc6f97a6c2",
+        "expected": {
+          "detected": true,
+          "fields": {
+            "replacements": [
+              "Forma Blueprint"
+            ]
+          }
+        }
+      },
+      {
+        "file": "1.rgb",
+        "id": "reward-2-1440p",
+        "width": 2560,
+        "height": 1440,
+        "sha256": "48be4e38d1096937ce898b4182e3d3d78cfc98a0d879844f94222e8d6337a880",
+        "expected": {
+          "detected": true,
+          "fields": {
+            "replacements": [
+              "Forma Blueprint",
+              "Rhino Prime Blueprint"
+            ]
+          }
+        }
+      },
+      {
+        "file": "2.rgb",
+        "id": "reward-3-2160p",
+        "width": 3840,
+        "height": 2160,
+        "sha256": "3d5d43681ca1afd91ae29023b125f0278c6703713395434e6ea2e37077d72d74",
+        "expected": {
+          "detected": true,
+          "fields": {
+            "replacements": [
+              "Forma Blueprint",
+              "Rhino Prime Blueprint",
+              "Braton Prime Barrel"
+            ]
+          }
+        }
+      },
+      {
+        "file": "3.rgb",
+        "id": "reward-4-1440p",
+        "width": 2560,
+        "height": 1440,
+        "sha256": "14d2c0face7ed87a83e402ac7227237ddb60269171e7245e00845499489d8939",
+        "expected": {
+          "detected": true,
+          "fields": {
+            "replacements": [
+              "Forma Blueprint",
+              "Rhino Prime Blueprint",
+              "Braton Prime Barrel",
+              "Fang Prime Blade"
+            ]
+          }
+        }
+      },
+      {
+        "file": "4.rgb",
+        "id": "reward-4-1440p-large-title",
+        "width": 2560,
+        "height": 1440,
+        "sha256": "9f484f52c4777bdd400995fc7e57eab9236e9e08cee25acd64f06df3c2347b5c",
+        "expected": {
+          "detected": true,
+          "fields": {
+            "replacements": [
+              "Forma Blueprint",
+              "Rhino Prime Blueprint",
+              "Braton Prime Barrel",
+              "Fang Prime Blade"
+            ]
+          }
+        }
+      },
+      {
+        "file": "5.rgb",
+        "id": "blank-reward-4k",
+        "width": 3840,
+        "height": 2160,
+        "sha256": "579b1c30a71429a79e06e720901bf408c9295099b248a9afd5d6ce2cf7bb3ddb",
+        "expected": {
+          "detected": false
+        }
+      },
+      {
+        "file": "6.rgb",
+        "id": "quantity-wrapped-duplicate",
+        "width": 2560,
+        "height": 1440,
+        "sha256": "f35d7e325de08b2d08b983ab2ce639aaf8a86117f23036337cca72b0f29f5f0a",
+        "expected": {
+          "detected": true,
+          "fields": {
+            "replacements": [
+              "Forma Blueprint",
+              "Rhino Prime Blueprint",
+              "Forma Blueprint"
+            ],
+            "quantities": [
+              2,
+              1,
+              1
+            ]
+          }
+        }
+      },
+      {
+        "file": "7.rgb",
+        "id": "missing-middle",
+        "width": 2560,
+        "height": 1440,
+        "sha256": "7c1b2cb6f49f188e249e2570f7782fd44e53a796d94057ed076b786702d25668",
+        "expected": {
+          "detected": false,
+          "incomplete": [
+            2
+          ]
+        }
+      }
+    ],
+    "componentCommits": {
+      "det": "62ccc2e",
+      "rec": "f239ff7",
+      "reward": "d2359c3",
+      "matcher": "29a7e09"
+    }
+  },
+  "legacy": {
+    "modelReadyMs": 1481.407609,
+    "firstMs": 154.46237299999984,
+    "p50Ms": 394.27,
+    "p95Ms": 1733.25,
+    "measured": 104,
+    "parentMemory": {
+      "peakMiB": 61.52,
+      "firstCycleMedianMiB": 51.18,
+      "lastCycleMedianMiB": 54.89
+    },
+    "workerMemory": {
+      "peakMiB": 714.27,
+      "firstCycleMedianMiB": 172.66,
+      "lastCycleMedianMiB": 178.6
+    },
+    "workerPids": 1,
+    "cases": {
+      "reward-1-1080p": {
+        "runs": 13,
+        "p50Ms": 117.53,
+        "p95Ms": 551.61,
+        "exactNameOrder": 0,
+        "verifiedFull": 0,
+        "quantityAvailable": false,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          551.614,
+          112.131,
+          117.526,
+          109.318,
+          156.192,
+          143.985,
+          196.875,
+          111.683,
+          121.107,
+          95.358,
+          111.342,
+          193.34,
+          108.658
+        ],
+        "lastResult": {
+          "success": false,
+          "rewardReady": false,
+          "replacements": null,
+          "quantities": null,
+          "incompleteGrid": true,
+          "missingSlots": null,
+          "cardCount": null
+        }
+      },
+      "reward-2-1440p": {
+        "runs": 13,
+        "p50Ms": 242.54,
+        "p95Ms": 394.27,
+        "exactNameOrder": 13,
+        "verifiedFull": 0,
+        "quantityAvailable": false,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          237.546,
+          218.481,
+          242.543,
+          227.837,
+          273.201,
+          238.631,
+          346.922,
+          394.267,
+          274.655,
+          189.834,
+          295.556,
+          280.013,
+          203.35
+        ],
+        "lastResult": {
+          "success": true,
+          "rewardReady": true,
+          "replacements": [
+            "Forma Blueprint",
+            "Rhino Prime Blueprint"
+          ],
+          "quantities": null,
+          "incompleteGrid": false,
+          "missingSlots": null,
+          "cardCount": 2
+        }
+      },
+      "reward-3-2160p": {
+        "runs": 13,
+        "p50Ms": 715.03,
+        "p95Ms": 1159.84,
+        "exactNameOrder": 0,
+        "verifiedFull": 0,
+        "quantityAvailable": false,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          617.139,
+          555.44,
+          622.878,
+          715.034,
+          692.531,
+          680.198,
+          1159.836,
+          609.566,
+          879.53,
+          717.173,
+          755.74,
+          1045.722,
+          986.576
+        ],
+        "lastResult": {
+          "success": false,
+          "rewardReady": false,
+          "replacements": null,
+          "quantities": null,
+          "incompleteGrid": true,
+          "missingSlots": null,
+          "cardCount": null
+        }
+      },
+      "reward-4-1440p": {
+        "runs": 13,
+        "p50Ms": 643.5,
+        "p95Ms": 857.65,
+        "exactNameOrder": 13,
+        "verifiedFull": 0,
+        "quantityAvailable": false,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          445.288,
+          824.785,
+          657.611,
+          667.216,
+          643.502,
+          857.645,
+          740.497,
+          369.953,
+          416.154,
+          529.512,
+          812.459,
+          394.275,
+          547.397
+        ],
+        "lastResult": {
+          "success": true,
+          "rewardReady": true,
+          "replacements": [
+            "Forma Blueprint",
+            "Rhino Prime Blueprint",
+            "Braton Prime Barrel",
+            "Fang Prime Blade"
+          ],
+          "quantities": null,
+          "incompleteGrid": false,
+          "missingSlots": null,
+          "cardCount": 4
+        }
+      },
+      "reward-4-1440p-large-title": {
+        "runs": 13,
+        "p50Ms": 405.09,
+        "p95Ms": 856.76,
+        "exactNameOrder": 0,
+        "verifiedFull": 0,
+        "quantityAvailable": false,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          405.09,
+          333.218,
+          352.445,
+          410.419,
+          436.083,
+          856.763,
+          597.007,
+          354.125,
+          400.782,
+          332.089,
+          390.187,
+          463.494,
+          446.353
+        ],
+        "lastResult": {
+          "success": false,
+          "rewardReady": false,
+          "replacements": null,
+          "quantities": null,
+          "incompleteGrid": true,
+          "missingSlots": null,
+          "cardCount": null
+        }
+      },
+      "blank-reward-4k": {
+        "runs": 13,
+        "p50Ms": 1711.41,
+        "p95Ms": 2921.19,
+        "exactNameOrder": null,
+        "verifiedFull": 13,
+        "quantityAvailable": false,
+        "rejected": 13,
+        "errors": 0,
+        "latencySamplesMs": [
+          1907.078,
+          1508.103,
+          1345.123,
+          1565.549,
+          1616.009,
+          2921.193,
+          1784.307,
+          1711.413,
+          1305.232,
+          1174.704,
+          1865.481,
+          1733.252,
+          1900.576
+        ],
+        "lastResult": {
+          "success": false,
+          "rewardReady": false,
+          "replacements": null,
+          "quantities": null,
+          "incompleteGrid": false,
+          "missingSlots": null,
+          "cardCount": null,
+          "reason": "no-complete-reward"
+        }
+      },
+      "quantity-wrapped-duplicate": {
+        "runs": 13,
+        "p50Ms": 355.32,
+        "p95Ms": 865.51,
+        "exactNameOrder": 13,
+        "verifiedFull": 0,
+        "quantityAvailable": false,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          357.555,
+          372.77,
+          596.381,
+          336.698,
+          325.696,
+          613.954,
+          355.319,
+          331.138,
+          284.614,
+          865.515,
+          454.977,
+          305.632,
+          308.47
+        ],
+        "lastResult": {
+          "success": true,
+          "rewardReady": true,
+          "replacements": [
+            "Forma Blueprint",
+            "Rhino Prime Blueprint",
+            "Forma Blueprint"
+          ],
+          "quantities": null,
+          "incompleteGrid": false,
+          "missingSlots": null,
+          "cardCount": 3
+        }
+      },
+      "missing-middle": {
+        "runs": 13,
+        "p50Ms": 310.58,
+        "p95Ms": 444.81,
+        "exactNameOrder": null,
+        "verifiedFull": 0,
+        "quantityAvailable": false,
+        "rejected": 13,
+        "errors": 0,
+        "latencySamplesMs": [
+          316.151,
+          304.115,
+          295.384,
+          332.507,
+          310.584,
+          368.804,
+          285.957,
+          367.292,
+          249.954,
+          385.37,
+          444.808,
+          280.423,
+          281.331
+        ],
+        "lastResult": {
+          "success": false,
+          "rewardReady": false,
+          "replacements": null,
+          "quantities": null,
+          "incompleteGrid": true,
+          "missingSlots": null,
+          "cardCount": null
+        }
+      }
+    }
+  },
+  "rust": {
+    "modelReadyMs": 180.607723,
+    "firstMs": 68.15232999999999,
+    "p50Ms": 132.41,
+    "p95Ms": 352.87,
+    "measured": 104,
+    "parentMemory": {
+      "peakMiB": 293.65,
+      "firstCycleMedianMiB": 208.54,
+      "lastCycleMedianMiB": 293.65
+    },
+    "workerMemory": null,
+    "workerPids": null,
+    "cases": {
+      "reward-1-1080p": {
+        "runs": 13,
+        "p50Ms": 42.51,
+        "p95Ms": 130.2,
+        "exactNameOrder": 13,
+        "verifiedFull": 13,
+        "quantityAvailable": true,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          59.565,
+          40.799,
+          44.591,
+          43.497,
+          40.371,
+          39.2,
+          130.199,
+          32.468,
+          45.26,
+          39.131,
+          37.759,
+          43.167,
+          42.512
+        ],
+        "lastResult": {
+          "ocrSource": "rustGrid",
+          "quantities": [
+            1
+          ],
+          "replacements": [
+            "Forma Blueprint"
+          ],
+          "rewardCardCount": 1,
+          "rewardReady": true,
+          "screenKind": "reward",
+          "success": true
+        }
+      },
+      "reward-2-1440p": {
+        "runs": 13,
+        "p50Ms": 87.62,
+        "p95Ms": 161.07,
+        "exactNameOrder": 13,
+        "verifiedFull": 13,
+        "quantityAvailable": true,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          92.254,
+          88.857,
+          108.795,
+          80.329,
+          90.417,
+          86.239,
+          91.396,
+          76.371,
+          84.751,
+          87.171,
+          87.465,
+          161.073,
+          87.615
+        ],
+        "lastResult": {
+          "ocrSource": "rustGrid",
+          "quantities": [
+            1,
+            1
+          ],
+          "replacements": [
+            "Forma Blueprint",
+            "Rhino Prime Blueprint"
+          ],
+          "rewardCardCount": 2,
+          "rewardReady": true,
+          "screenKind": "reward",
+          "success": true
+        }
+      },
+      "reward-3-2160p": {
+        "runs": 13,
+        "p50Ms": 309.77,
+        "p95Ms": 353.97,
+        "exactNameOrder": 13,
+        "verifiedFull": 13,
+        "quantityAvailable": true,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          330.371,
+          352.869,
+          338.095,
+          353.97,
+          309.766,
+          339.102,
+          294.383,
+          290.862,
+          322.463,
+          305.455,
+          306.72,
+          307.895,
+          299.087
+        ],
+        "lastResult": {
+          "ocrSource": "rustGrid",
+          "quantities": [
+            1,
+            1,
+            1
+          ],
+          "replacements": [
+            "Forma Blueprint",
+            "Rhino Prime Blueprint",
+            "Braton Prime Barrel"
+          ],
+          "rewardCardCount": 3,
+          "rewardReady": true,
+          "screenKind": "reward",
+          "success": true
+        }
+      },
+      "reward-4-1440p": {
+        "runs": 13,
+        "p50Ms": 148.73,
+        "p95Ms": 678.42,
+        "exactNameOrder": 13,
+        "verifiedFull": 13,
+        "quantityAvailable": true,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          152.45,
+          678.423,
+          130.491,
+          156.429,
+          384.197,
+          148.726,
+          142.2,
+          125.995,
+          181.962,
+          263.354,
+          129.436,
+          138.776,
+          133.719
+        ],
+        "lastResult": {
+          "ocrSource": "rustGrid",
+          "quantities": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "replacements": [
+            "Forma Blueprint",
+            "Rhino Prime Blueprint",
+            "Braton Prime Barrel",
+            "Fang Prime Blade"
+          ],
+          "rewardCardCount": 4,
+          "rewardReady": true,
+          "screenKind": "reward",
+          "success": true
+        }
+      },
+      "reward-4-1440p-large-title": {
+        "runs": 13,
+        "p50Ms": 166.72,
+        "p95Ms": 397.1,
+        "exactNameOrder": 13,
+        "verifiedFull": 13,
+        "quantityAvailable": true,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          197.0,
+          397.105,
+          180.359,
+          173.285,
+          186.673,
+          166.715,
+          159.001,
+          148.276,
+          156.407,
+          181.183,
+          149.506,
+          163.975,
+          150.862
+        ],
+        "lastResult": {
+          "ocrSource": "rustGrid",
+          "quantities": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "replacements": [
+            "Forma Blueprint",
+            "Rhino Prime Blueprint",
+            "Braton Prime Barrel",
+            "Fang Prime Blade"
+          ],
+          "rewardCardCount": 4,
+          "rewardReady": true,
+          "screenKind": "reward",
+          "success": true
+        }
+      },
+      "blank-reward-4k": {
+        "runs": 13,
+        "p50Ms": 109.91,
+        "p95Ms": 190.89,
+        "exactNameOrder": null,
+        "verifiedFull": 13,
+        "quantityAvailable": false,
+        "rejected": 13,
+        "errors": 0,
+        "latencySamplesMs": [
+          190.888,
+          87.45,
+          105.993,
+          115.253,
+          115.702,
+          112.874,
+          88.222,
+          105.238,
+          114.118,
+          102.339,
+          109.966,
+          87.743,
+          109.907
+        ],
+        "lastResult": {
+          "reason": "no card grid",
+          "success": false
+        }
+      },
+      "quantity-wrapped-duplicate": {
+        "runs": 13,
+        "p50Ms": 124.13,
+        "p95Ms": 268.8,
+        "exactNameOrder": 13,
+        "verifiedFull": 13,
+        "quantityAvailable": true,
+        "rejected": null,
+        "errors": 0,
+        "latencySamplesMs": [
+          142.438,
+          109.817,
+          132.408,
+          128.53,
+          124.802,
+          124.131,
+          121.993,
+          268.804,
+          121.942,
+          120.269,
+          120.152,
+          112.621,
+          129.84
+        ],
+        "lastResult": {
+          "ocrSource": "rustGrid",
+          "quantities": [
+            2,
+            1,
+            1
+          ],
+          "replacements": [
+            "Forma Blueprint",
+            "Rhino Prime Blueprint",
+            "Forma Blueprint"
+          ],
+          "rewardCardCount": 3,
+          "rewardReady": true,
+          "screenKind": "reward",
+          "success": true
+        }
+      },
+      "missing-middle": {
+        "runs": 13,
+        "p50Ms": 169.94,
+        "p95Ms": 407.62,
+        "exactNameOrder": null,
+        "verifiedFull": 13,
+        "quantityAvailable": false,
+        "rejected": 13,
+        "errors": 0,
+        "latencySamplesMs": [
+          200.108,
+          129.976,
+          407.618,
+          167.889,
+          169.944,
+          178.68,
+          171.218,
+          165.772,
+          163.891,
+          167.092,
+          168.86,
+          172.912,
+          195.882
+        ],
+        "lastResult": {
+          "incompleteGrid": true,
+          "missingSlots": [
+            2
+          ],
+          "rewardCardCount": 3,
+          "rewardReady": false,
+          "success": false
+        }
+      }
+    }
+  }
+}
