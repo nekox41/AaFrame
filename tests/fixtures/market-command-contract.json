@@ -1,0 +1,77 @@
+[
+  {
+    "name": "recent orders",
+    "input": {"action": "recent"},
+    "output": {"rows": [{"itemId": "sample"}]},
+    "http": {"path": "/v2/orders/recent","status": 200,"body": {"data": [{"itemId": "sample"}]}}
+  },
+  {
+    "name": "empty order book",
+    "input": {"action": "book","slug": "sample"},
+    "output": {"status": 404,"rows": []},
+    "http": {"path": "/v2/orders/item/sample","status": 404,"body": {}}
+  },
+  {
+    "name": "bad slug",
+    "input": {"action": "book","slug": "../sample"},
+    "output": {"error": "无效物品"}
+  },
+  {
+    "name": "invalid rows",
+    "input": {"action": "book","slug": "sample"},
+    "output": {"error": "订单格式异常"},
+    "http": {"path": "/v2/orders/item/sample","status": 200,"body": {}}
+  },
+  {
+    "name": "closed trade history",
+    "input": {"action": "history","slug": "sample"},
+    "output": {"history": {"48hours": []}},
+    "http": {"path": "/v1/items/sample/statistics","status": 200,"body": {"payload": {"statistics_closed": {"48hours": []}}}}
+  },
+  {
+    "name": "backoff 429",
+    "input": {"action": "recent"},
+    "output": {"status": 429,"error": "WM 请求限速，请稍后重试","retryAfter": 12},
+    "http": {"path": "/v2/orders/recent","status": 429,"body": {},"retry": 12}
+  },
+  {
+    "name": "backoff 509",
+    "input": {"action": "recent"},
+    "output": {"status": 509,"error": "WM 带宽受限，请稍后重试","retryAfter": 12},
+    "http": {"path": "/v2/orders/recent","status": 509,"body": {},"retry": 12}
+  },
+  {
+    "name": "other HTTP error",
+    "input": {"action": "recent"},
+    "output": {"status": 503,"error": "WM 查询失败（503）"},
+    "http": {"path": "/v2/orders/recent","status": 503,"body": {}}
+  },
+  {
+    "name": "riven items",
+    "input": {"action": "rivenItems"},
+    "output": {"rows": [{"slug": "test_rifle","riven_type": "rifle","zh": "测试武器","en": "Test Rifle"}]},
+    "http": {"path": "/v2/riven/weapons","status": 200,"body": {"data": [{"slug": "test_rifle","group": "primary","i18n": {"zh-hans": {"name": "测试武器"},"en": {"name": "Test Rifle"}}}]}}
+  },
+  {
+    "name": "riven attributes",
+    "input": {"action": "rivenAttrs"},
+    "output": {"rows": [{"slug": "test_damage","zh": "伤害","en": "test_damage"}]},
+    "http": {"path": "/v2/riven/attributes","status": 200,"body": {"payload": {"attributes": [{"url_name": "test_damage","effect": "伤害"}]}}}
+  },
+  {
+    "name": "riven invalid filters",
+    "input": {"action": "rivenSearch","change": {"weapon_url_name": "bad url"}},
+    "output": {"error": "紫卡参数无效"}
+  },
+  {
+    "name": "riven empty search",
+    "input": {"action": "rivenSearch","change": {"weapon_url_name": "test_rifle"}},
+    "output": {"rows": []},
+    "http": {"path": "/v1/auctions/search?type=riven&weapon_url_name=test_rifle&sort_by=price_asc","status": 200,"body": {"payload": {"auctions": []}}}
+  },
+  {
+    "name": "paused feed",
+    "input": {"action": "feed","pause": true},
+    "output": {"live": false,"paused": true,"rows": [],"activity": {}}
+  }
+]

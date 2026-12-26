@@ -221,3 +221,45 @@ fn missing_ack_keeps_feed_offline_and_retries_after_backoff() {
     feed.shutdown().unwrap();
     s.join().unwrap();
 }
+
+#[test]
+fn public_command_feed_poll_and_pause_through_loopback() {
+    use crate::{command::PublicCommand, PublicMarket};
+    let (listener, url) = server();
+    let worker = thread::spawn(move || {
+        let mut ws = connect_server(&listener);
+        event(&mut ws, "synthetic", 17);
+        assert_peer_closed(&mut ws);
+    });
+    let market = PublicMarket::with_agent(
+        "http://127.0.0.1:0".into(),
+        crate::agent(Duration::from_secs(1)).build(),
+        Duration::ZERO,
+    );
+    let feed = Feed::start(url, test_policy()).unwrap();
+    let invoke = |pause| {
+        PublicCommand::parse("feed", None, &Value::Null, false, pause)
+            .unwrap()
+            .run(
+                &market,
+                |pause| if pause { feed.pause() } else { feed.poll() },
+            )
+    };
+    wait_for(|| {
+        let v = invoke(false);
+        if v["rows"].as_array().unwrap().is_empty() {
+            return false;
+        }
+        assert_eq!(v["live"], true);
+        assert_eq!(v["paused"], false);
+        assert_eq!(v["rows"][0]["id"], "synthetic");
+        assert_eq!(v["activity"]["demo"]["recentMinSell"], 17);
+        true
+    });
+    assert_eq!(
+        invoke(true),
+        json!({"live":false,"paused":true,"rows":[],"activity":{}})
+    );
+    feed.shutdown().unwrap();
+    worker.join().unwrap();
+}

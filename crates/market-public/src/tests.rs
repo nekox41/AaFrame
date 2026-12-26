@@ -10,8 +10,8 @@ use std::{
     thread,
 };
 
-struct Answer(u16, &'static str, &'static str, Duration);
-fn ok(body: &'static str) -> Answer {
+struct Answer<'a>(u16, &'a str, &'a str, Duration);
+fn ok(body: &'static str) -> Answer<'static> {
     Answer(200, "", body, Duration::ZERO)
 }
 
@@ -30,8 +30,13 @@ impl Fixture {
         let requests = Arc::new(Mutex::new(Vec::new()));
         let (s, r) = (stop.clone(), requests.clone());
         listener.set_nonblocking(true).unwrap();
+        let mut script: VecDeque<_> = script
+            .into_iter()
+            .map(|Answer(sc, headers, body, delay)| {
+                (sc, headers.to_owned(), body.to_owned(), delay)
+            })
+            .collect();
         let server = thread::spawn(move || {
-            let mut script = VecDeque::from(script);
             while !s.load(Ordering::Relaxed) {
                 let (mut socket, _) = match listener.accept() {
                     Ok(v) => v,
@@ -54,10 +59,10 @@ impl Fixture {
                     headers.push_str(&line);
                 }
                 r.lock().unwrap().push(headers);
-                let Answer(code, extra, body, delay) = script.pop_front().unwrap_or(Answer(
+                let (code, extra, body, delay) = script.pop_front().unwrap_or((
                     500,
-                    "",
-                    "unexpected duplicate",
+                    String::new(),
+                    "unexpected duplicate".into(),
                     Duration::ZERO,
                 ));
                 thread::sleep(delay);
@@ -287,3 +292,5 @@ fn missing_history_is_not_a_quote_and_live_prices_never_replace_history() {
 }
 
 mod riven_tests;
+
+mod command_contract;
