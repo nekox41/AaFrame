@@ -27,6 +27,10 @@ def compare(args):
     old = load_engine(model.parent, threads=2)
     cases = [(x["id"], Image.open(args.fixtures/x["input"]).convert("RGB"), None)
              for x in json.loads((args.fixtures/"manifest.json").read_text())["cases"]]
+    if args.yahei_fixture:
+        if hashlib.sha256(args.yahei_fixture.read_bytes()).hexdigest() != "67abaab5aa347bb1b21e03ecf110323c628d714a82263ade5ce91081cc6ce63b":
+            raise RuntimeError("unexpected synthetic Windows YaHei fixture")
+        cases.append(("win-yahei-riven", Image.open(args.yahei_fixture).convert("RGB"), None))
     font = ImageFont.truetype(str(args.font), 28)
     patch = Image.new("RGB", (320, 80), (14, 39, 53))
     ImageDraw.Draw(patch).text((20, 15), "蓝图 Forma 75%", font=font, fill=(245, 207, 147))
@@ -97,4 +101,5 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for k in ("ocr-root","fixtures","font","library","exe"):
         p.add_argument("--"+k, required=True, type=lambda v: Path(v).resolve(strict=True))
+    p.add_argument("--yahei-fixture", type=lambda v: Path(v).resolve(strict=True), help="Optional SHA-verified synthetic Windows CI image")
     sys.exit(compare(p.parse_args()))
