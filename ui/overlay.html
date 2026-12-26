@@ -14,6 +14,10 @@ strong{font-size:clamp(13px,6.4cqw,18px);line-height:1.24;display:-webkit-box;-w
 .metric b{font-size:16px;line-height:1;font-variant-numeric:tabular-nums}
 .metric:first-child b{font-size:22px}
 .metric.best{color:var(--rose);box-shadow:inset 0 0 0 1px var(--rose)}
+.metric.reference{color:var(--muted);font-weight:400}
+.metric.reference span{display:flex;flex-direction:column;line-height:1.08}
+.metric.reference small{font-size:10px;font-weight:400}
+.metric.reference b{font-size:16px}
 section.reward strong{height:2.48em;flex:none;font-size:clamp(13px,6.2cqw,17px)}
 blockquote{min-height:16px;margin:0;border-left:3px solid var(--tone);padding-left:8px;font-size:clamp(10px,5cqw,12px);line-height:16px;color:var(--muted);white-space:nowrap}
 .note{font-size:15px;font-weight:600;color:var(--rose)}
@@ -31,7 +35,7 @@ function element(tag,text,cls){
 }
 function metric(unit,value,highest,tied,knownOnly){
  const box=element('div',null,highest?'metric best':'metric')
- const suffix=highest?(tied?'并列最高':knownOnly?'已知最高':'最高'):''
+ const suffix=highest?(tied?(knownOnly?'已知并列最高':'并列最高'):knownOnly?'已知最高':'最高'):''
  box.append(element('span',unit+suffix),element('b',value??'—'))
  return box
 }
@@ -50,6 +54,14 @@ function fill(el,card){
  const values=element('div',null,'values')
  el.className='reward'
  const plat=metric('白金',card.plat,card.bestPlat,card.tiePlat,card.knownOnlyPlat)
+ if(card.plat==null&&card.referencePlat>0){
+  plat.className='metric reference'
+  plat.firstElementChild.textContent='白金旧参考'
+  plat.lastElementChild.textContent=card.referencePlat
+  const date=card.referenceObservedAt?new Date(card.referenceObservedAt).toLocaleDateString('zh-CN'):'日期未知'
+  plat.firstElementChild.append(element('small',date))
+  plat.title='旧白金参考 · '+date+' · 不参与推荐'
+ }
  const ducats=metric('杜卡德',card.ducats,card.bestDucats,card.tieDucats,false)
  if(localStorage.getItem('rewardGoal')==='ducats')values.append(ducats,plat)
  else values.append(plat,ducats)

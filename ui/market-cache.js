@@ -76,8 +76,11 @@ const MarketCache=(()=>{
    const est=rec.estimate
    const ttl=policy.itemTtl({name:rec.name||res.name},heatMap.get(res.name)||heatMap.get(rec.name),volatileSet.has(vkey))
    const stale=est.observedAt>0&&(nowFn()-est.observedAt>ttl)
+   // Preserve unverified or expired values on disk as references, never as current estimates.
+   const referenceOnly=stale||!est.observedAt||est.source==='warframe_market_live_legacy'
    return {
-    price:est.price,
+    price:referenceOnly?null:est.price,
+    referencePrice:referenceOnly?est.price:null,
     source:est.source,
     sourceLabel:SOURCE_LABELS[est.source]||est.source,
     basis:est.basis,
@@ -87,7 +90,7 @@ const MarketCache=(()=>{
     volume:est.volume||0,
     confidence:est.confidence||'normal',
     stale,
-    status:stale?'stale':'ok',
+    status:stale?'stale':referenceOnly?'reference':'ok',
     untradeable:false
    }
   }
