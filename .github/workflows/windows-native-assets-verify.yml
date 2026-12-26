@@ -1,0 +1,159 @@
+name: AaFrame Windows native assets and verified detector bytes
+on:
+  push:
+    branches: [ci/windows-native-assets]
+    paths: ['.github/workflows/windows-native-assets-verify.yml']
+permissions:
+  contents: read
+jobs:
+  validate-assets:
+    name: Exact source staging and Windows loader verification
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 8cf2b65f984bc21ab71b803ecb05536d8ead6be4
+          path: package
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 4129396fe3993195a8d816bf1f51f24b39587048
+          path: native
+          persist-credentials: false
+      - name: Verify exact package and official CPU ORT wheel
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git -C package rev-parse HEAD) -cne '8cf2b65f984bc21ab71b803ecb05536d8ead6be4') { throw 'Incorrect packaging checkout' }
+          if ((git -C native rev-parse HEAD) -cne '4129396fe3993195a8d816bf1f51f24b39587048') { throw 'Incorrect loader checkout' }
+          git -C package rev-parse 'HEAD^{tree}'
+          git -C native rev-parse 'HEAD^{tree}'
+          $root = Join-Path $env:RUNNER_TEMP 'aaframe-native-assets'
+          New-Item -ItemType Directory -Path $root,(Join-Path $root 'logs') | Out-Null
+          $zip = Join-Path $root 'legacy.zip'
+          $wheel = Join-Path $root 'official.whl'
+          $stage = Join-Path $root 'stage'
+          Invoke-WebRequest 'https://github.com/nekox41/AaFrame/releases/download/v0.2.21/AaFrame-v0.2.21-windows-x64.zip' -OutFile $zip
+          Invoke-WebRequest 'https://files.pythonhosted.org/packages/6f/ee/a776ccc71ba54de3739c20c7c815d9695c55db1d08e2b3c621452676c23f/onnxruntime-1.32.0-cp313-cp313-win_amd64.whl' -OutFile $wheel
+          if ((Get-FileHash -LiteralPath $zip).Hash -ne 'A306C9B52C4A4AAAE04489607EBEA70207B6DF49EF0B37EF043F387DDE002359') { throw 'Wrong published archive' }
+          if ((Get-FileHash -LiteralPath $wheel).Hash -ne 'C7F9AA98036BA2A47AA041A4A8C6D0A1F7BFE1BDE44C131DCD15CE334F2F148D') { throw 'Wrong official ORT wheel' }
+          powershell -NoProfile -File package/tests/native-ocr-package.ps1 -SourceZip $zip -OrtWheel $wheel -TestParent $root
+          if ($LASTEXITCODE) { throw 'Windows PowerShell packaging security regressions failed' }
+          powershell -NoProfile -File package/scripts/pack-native-ocr.ps1 -SourceZip $zip -OrtWheel $wheel -StageDirectory $stage
+          if ($LASTEXITCODE) { throw 'Native-only stage did not build' }
+          $ocr = Join-Path $stage 'runtime/ocr-native'
+          $dll = Join-Path $ocr 'onnxruntime.dll'
+          if ((Get-FileHash -LiteralPath $dll).Hash -ne 'BF0927CA8EFB68AD67F6CAD3851641DC78E21A687A3FD959AE262D3252E9FA0A') { throw 'Wrong staged DLL' }
+          $dlls = @(Get-ChildItem -LiteralPath $stage -Recurse -File -Filter '*.dll')
+          if ($dlls.Count -ne 1 -or $dlls[0].Name -ne 'onnxruntime.dll') { throw 'Unexpected runtime DLLs staged' }
+          Get-ChildItem -LiteralPath $stage -Recurse -File | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash -LiteralPath $_.FullName).Hash,$_.Length,$_.FullName.Substring($stage.Length) } | Tee-Object -FilePath (Join-Path $root 'logs/staged-hashes.txt')
+          @("AA_VERIFY_ROOT=$root","AA_STAGE_OCR=$ocr","AA_STAGE_DLL=$dll") | Add-Content $env:GITHUB_ENV
+      - name: Build locked Windows byte-loader driver and synthetic cases
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo test --locked --manifest-path native/crates/ocr-det/Cargo.toml
+          if ($LASTEXITCODE) { throw 'Native detector tests failed' }
+          cargo build --locked --release --example compare --manifest-path native/crates/ocr-det/Cargo.toml
+          if ($LASTEXITCODE) { throw 'Native detector Release build failed' }
+          $driver = (Resolve-Path native/crates/ocr-det/target/release/examples/compare.exe).Path
+          $root = $env:AA_VERIFY_ROOT
+          $venv = Join-Path $root 'venv'
+          py -3.12 -m venv $venv
+          if ($LASTEXITCODE) { throw 'Python 3.12 unavailable' }
+          $python = Join-Path $venv 'Scripts/python.exe'
+          & $python -m pip install Pillow==11.3.0
+          if ($LASTEXITCODE) { throw 'Pillow fixture setup failed' }
+          $font = Join-Path $env:WINDIR 'Fonts/msyh.ttc'
+          if (!(Test-Path -LiteralPath $font)) { throw 'Fixed Windows test font unavailable' }
+          & $python native/scripts/ocr-baseline/fixtures.py --output (Join-Path $root 'fixtures') --font $font
+          if ($LASTEXITCODE) { throw 'Synthetic fixture generation failed' }
+          $prep = @'
+          from pathlib import Path
+          from PIL import Image
+          import sys, hashlib, json
+          root = Path(sys.argv[1])
+          base = root / "fixtures"
+          manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
+          rows = []
+          for case_id, repeats in (("blank-riven-4k", 1), ("riven-zarr-1440p", 8)):
+              case = next(row for row in manifest["cases"] if row["id"] == case_id)
+              assert case["source"] == "synthetic"
+              src = base / case["input"]
+              assert hashlib.sha256(src.read_bytes()).hexdigest() == case["sha256"]
+              image = Image.open(src).convert("RGB")
+              raw = root / (case_id + ".rgb")
+              raw.write_bytes(image.tobytes())
+              for _ in range(repeats):
+                  rows.append(f"{len(rows)}\t{image.width}\t{image.height}\t{raw}")
+          (root / "cases.tsv").write_bytes("\n".join(rows).encode("utf-8"))
+          '@
+          $prep | Set-Content -Encoding utf8 -LiteralPath (Join-Path $root 'prep.py')
+          & $python (Join-Path $root 'prep.py') $root
+          if ($LASTEXITCODE) { throw 'Raw synthetic fixture generation failed' }
+          "AA_STAGE_DRIVER=$driver" | Add-Content $env:GITHUB_ENV
+      - name: Run actual official staged DLL, verified byte loader, fail closed with wrong model
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $env:AA_VERIFY_ROOT
+          $driver = $env:AA_STAGE_DRIVER
+          $dll = $env:AA_STAGE_DLL
+          $ocr = $env:AA_STAGE_OCR
+          $det = Join-Path $ocr 'models/det.onnx'
+          $rec = Join-Path $ocr 'models/rec.onnx'
+          $logs = Join-Path $root 'logs'
+          if (@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -eq 'False').Count) { throw 'Inactive firewall; do not run inference' }
+          $group = 'AaFrame staged loader test ' + [guid]::NewGuid()
+          New-NetFirewallRule -DisplayName $group -Group $group -Program $driver -Direction Outbound -Action Block -Enabled True -Profile Any | Out-Null
+          $cases = Join-Path $root 'cases.tsv'
+          $out = Join-Path $root 'result'
+          $arguments = '"{0}" "{1}" "{2}" "{3}"' -f $dll,$det,$cases,$out
+          $p = Start-Process -FilePath $driver -ArgumentList $arguments -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logs 'driver.stdout.txt') -RedirectStandardError (Join-Path $logs 'driver.stderr.txt')
+          $modules = @{}
+          try {
+            for ($i=0; $i -lt 600; $i++) {
+              $p.Refresh()
+              if ($p.HasExited) { break }
+              try {
+                foreach ($m in $p.Modules) {
+                  if ($m.ModuleName -match '^(onnxruntime|msvcp140(_1)?|vcruntime140(_1)?)\.dll$') { $modules[$m.ModuleName.ToLowerInvariant()] = $m.FileName }
+                }
+              } catch { if (!$p.HasExited) { throw } }
+              Start-Sleep -Milliseconds 50
+            }
+            if (!$p.HasExited) { throw 'Synthetic loader timed out' }
+            $p.WaitForExit()
+            if ($p.ExitCode -ne 0) { throw "Native real-model driver exited $($p.ExitCode)" }
+          } finally {
+            if (!$p.HasExited) { Stop-Process -Id $p.Id }
+          }
+          $modules | ConvertTo-Json | Tee-Object -FilePath (Join-Path $logs 'loaded-dlls.json')
+          if ($modules['onnxruntime.dll'] -ne $dll) { throw 'Did not observe loaded DLL from exact staged path' }
+          $vc = @($modules.Keys | Where-Object { $_ -match '^(msvcp|vcruntime)' })
+          if ($vc.Count -eq 0) { throw 'No actual loaded MSVC runtime modules observed' }
+          foreach ($k in $vc) {
+            $path = $modules[$k]
+            if (!(($path.StartsWith("$env:SystemRoot\System32\",[StringComparison]::OrdinalIgnoreCase)) -or $path.StartsWith("$env:SystemRoot\WinSxS\",[StringComparison]::OrdinalIgnoreCase))) { throw "Unexpected VC runtime location: $k" }
+            $sig = Get-AuthenticodeSignature -LiteralPath $path
+            "$k : $($sig.Status) [$($sig.SignerCertificate.Subject)]" | Tee-Object -FilePath (Join-Path $logs 'vc-signatures.txt') -Append
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft') { throw 'Loaded VC DLL publisher signature not verified' }
+          }
+          if ((Get-Item -LiteralPath (Join-Path $out '0.txt')).Length -ne 0) { throw 'Synthetic blank false positive' }
+          for ($i=1; $i -le 8; $i++) {
+            if (@(Get-Content -LiteralPath (Join-Path $out "$i.txt")).Count -ne 5) { throw 'Unexpected synthetic detector line count' }
+          }
+          $badOut = Join-Path $root 'wrong-model-output'
+          $badArgs = '"{0}" "{1}" "{2}" "{3}"' -f $dll,$rec,$cases,$badOut
+          $bad = Start-Process -FilePath $driver -ArgumentList $badArgs -WorkingDirectory $root -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput (Join-Path $logs 'wrong-model.stdout.txt') -RedirectStandardError (Join-Path $logs 'wrong-model.stderr.txt')
+          if ($bad.ExitCode -eq 0 -or (Test-Path -LiteralPath $badOut)) { throw 'Recognizer model was incorrectly admitted to detector' }
+          Get-Content -LiteralPath (Join-Path $logs 'wrong-model.stderr.txt')
+          'PASS: original ORT hash from official wheel, actual staged DLL + system Microsoft VC runtime, verified model bytes, blank negative, real synthetic text lines, wrong model rejection. Not full pixel-parity or desktop integration.' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-assets-and-verified-loader-results
+          path: ${{ runner.temp }}/aaframe-native-assets/logs
+          if-no-files-found: warn
+          retention-days: 1
