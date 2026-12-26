@@ -1,5 +1,6 @@
 //! Staged native account implementation, never installed as a production command.
 #![cfg_attr(not(any(windows, test)), allow(dead_code))]
+mod riven_private;
 mod vault;
 mod wire;
 use crate::PublicMarket;
@@ -29,6 +30,8 @@ struct Secret {
     token: Zeroizing<String>,
     user: String,
     platform: String,
+    // Auth-session scoped: never persisted, never shared across login/logout.
+    riven_ids: std::collections::HashSet<String>,
 }
 impl Secret {
     fn new(token: String, user: String, platform: String) -> Result<Self, Error> {
@@ -47,6 +50,7 @@ impl Secret {
             token,
             user,
             platform,
+            riven_ids: Default::default(),
         })
     }
 }

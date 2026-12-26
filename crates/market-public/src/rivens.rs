@@ -11,12 +11,12 @@ pub enum RivenAction {
     Search,
 }
 
-fn weapon(s: &str) -> bool {
+pub(super) fn weapon(s: &str) -> bool {
     (1..=100).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_()-".contains(&b))
 }
-fn attribute(s: &str) -> bool {
+pub(super) fn attribute(s: &str) -> bool {
     matches!(s, "base_damage_/_melee_damage" | "fire_rate_/_attack_speed")
         || ((1..=80).contains(&s.len())
             && s.bytes()
