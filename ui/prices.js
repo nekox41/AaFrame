@@ -52,6 +52,10 @@ const wmMarket=(()=>{
     volume:info.volume
    }
   }
+  if(info.referencePrice>0){
+   const refs=['旧价参考 '+info.referencePrice+' 白金',info.sourceLabel,info.basisLabel].filter(Boolean)
+   return {state:'仅供参考',history:refs.join(' · '),updated:info.observedAt||info.fetchedAt||0,source:info.source,basis:info.basis}
+  }
   return {state:'暂无行情',history:'',updated:0,source:null,basis:null}
  }
 

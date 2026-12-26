@@ -30,12 +30,24 @@ impl PublicMarket {
         ttl: Duration,
         fetch: impl FnOnce() -> Result<(Value, usize), Error>,
     ) -> Reply {
+        self.cached_policy(key, ttl, false, fetch)
+            .map(|(value, _)| value)
+    }
+    pub(super) fn cached_policy(
+        &self,
+        key: &str,
+        ttl: Duration,
+        force: bool,
+        fetch: impl FnOnce() -> Result<(Value, usize), Error>,
+    ) -> Result<(Arc<Value>, bool), Error> {
         let (flight, leader) = {
             let mut state = self.state.lock().map_err(|_| Error::Busy)?;
             let now = Instant::now();
             state.entries.retain(|_, (until, _)| *until > now);
-            if let Some((_, v)) = state.entries.get(key) {
-                return Ok(v.clone());
+            if !force {
+                if let Some((_, v)) = state.entries.get(key) {
+                    return Ok((v.clone(), true));
+                }
             }
             if let Some(flight) = state.flights.get(key) {
                 (flight.clone(), false)
@@ -54,7 +66,11 @@ impl PublicMarket {
                 .1
                 .wait_while(slot, |slot| slot.is_none())
                 .map_err(|_| Error::Busy)?;
-            return ready.as_ref().ok_or(Error::Busy)?.clone();
+            return ready
+                .as_ref()
+                .ok_or(Error::Busy)?
+                .clone()
+                .map(|v| (v, false));
         }
         let result = self
             .permit()
@@ -83,10 +99,10 @@ impl PublicMarket {
         *flight.0.lock().map_err(|_| Error::Busy)? = Some(reply.clone());
         state.flights.remove(key);
         flight.1.notify_all();
-        reply
+        reply.map(|v| (v, false))
     }
 
-    pub(crate) fn permit(&self) -> Result<(), Error> {
+    pub(super) fn permit(&self) -> Result<(), Error> {
         loop {
             let wait = {
                 let mut state = self.state.lock().map_err(|_| Error::Busy)?;

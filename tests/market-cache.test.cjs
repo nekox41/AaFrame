@@ -70,13 +70,49 @@ test('live quotes stay isolated from statistical estimates and outages keep old 
  assert.equal(cache.getEstimate('Item A'),50)
 })
 
-test('migrates legacy rewardPrices.v1 preserving original live semantics',()=>{
+test('migrates legacy rewardPrices.v1 as a non-current historical reference',()=>{
  const cache=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>5000})
  const n=cache.migrateLegacyRewardPrices({time:4000,prices:{'Item A':25,'Unknown':99},times:{'Item A':3500}})
  assert.equal(n,1)
  const info=cache.getEstimateInfo('Item A')
- assert.equal(info.price,25)
+ assert.equal(info.price,null)
+ assert.equal(info.referencePrice,25)
+ assert.equal(cache.getEstimate('Item A'),null)
+ assert.equal(cache.exportSnapshot().estimates.items[MarketHistory.buildVariantKey('id_a')].estimate.price,25)
  assert.equal(info.source,'warframe_market_live_legacy')
  assert.equal(info.basis,'legacy_lowest_sell')
  assert.equal(info.observedAt,3500)
+})
+
+
+test('expired and legacy estimates are historical, current statistics and outages remain distinct', async()=>{
+ let now=Date.parse('2026-12-26T12:00:00Z')
+ const cache=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
+ cache.migrateLegacyRewardPrices({time:now-35*86400000,prices:{'Item A':50,'Item B':5}})
+ await cache.refresh({force:true,fetcher:async({source})=>source==='ducats'
+  ?{ok:true,fetchedAt:now,body:JSON.stringify({payload:{previous_day:[{item:'id_b',datetime:new Date(now).toISOString(),median:8,volume:20}]}})}
+  :{ok:false,status:503,error:'fixture'}
+ })
+ cache.setLiveQuote('Item A',{lowestSell:null,highestBuy:null,status:'empty'})
+ assert.equal(cache.getEstimate('Item A'),null)
+ assert.equal(cache.getEstimateInfo('Item A').referencePrice,50)
+ assert.equal(cache.getEstimate('Item B'),8)
+ await cache.refresh({force:true,fetcher:async()=>({ok:false,status:0,error:'network'})})
+ assert.equal(cache.getEstimate('Item B'),8)
+ const vm=require('node:vm'),fs=require('node:fs')
+ const ctx=vm.createContext({window:{marketQuotes:cache},rewardCatalog})
+ vm.runInContext(fs.readFileSync(path.join(root,'ui','relic-guide.js'),'utf8'),ctx)
+ const cards=vm.runInContext("RelicGuide.rewards(['Item A','Item B','Item C'].map(name=>({name,displayName:name})))",ctx)
+ assert.deepEqual(Array.from(cards,c=>c.plat),[null,8,null])
+ assert.deepEqual(Array.from(cards,c=>c.referencePlat),[50,null,null])
+ assert.deepEqual(Array.from(cards,c=>c.bestPlat),[false,true,false])
+ assert.deepEqual(Array.from(cards,c=>c.bestDucats),[true,false,false])
+ assert.equal(cards[1].knownOnlyPlat,true)
+ now+=31*86400000
+ assert.equal(cache.getEstimate('Item B'),null)
+ assert.equal(cache.getEstimateInfo('Item B').referencePrice,8)
+ const restored=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
+ restored.loadSnapshot(cache.exportSnapshot())
+ assert.equal(restored.getEstimateInfo('Item A').referencePrice,50)
+ assert.equal(restored.getEstimateInfo('Item B').referencePrice,8)
 })

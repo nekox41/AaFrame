@@ -1,0 +1,261 @@
+{
+  "release": "v0.2.21",
+  "versions": {
+    "tract": "0.23.12",
+    "onnxruntime": "1.32.0",
+    "numpy": "2.5.5",
+    "pillow": "13.0.0"
+  },
+  "hashes": {
+    "rec.onnx": "34d768d89c62b8c8a09b007594c05bdf90692d549126ba77f21d4774ee9b5d8a",
+    "det.onnx": "7104c7f5ba36f51d73e3a2bb1e19d22bb8b8fe8756e7f9db17618e64d85a0494",
+    "keys.txt": "4a397ac2c0e82fb33cbae6932d0d7b295c6e41a43049c0280b32e553dddb40fd"
+  },
+  "repeats": 5,
+  "input_shapes_NHW": {
+    "rec": [
+      [
+        1,
+        48,
+        96
+      ],
+      [
+        2,
+        48,
+        161
+      ],
+      [
+        8,
+        48,
+        480
+      ]
+    ],
+    "det": [
+      [
+        1,
+        64,
+        128
+      ],
+      [
+        2,
+        64,
+        128
+      ],
+      [
+        1,
+        96,
+        160
+      ],
+      [
+        1,
+        320,
+        640
+      ]
+    ]
+  },
+  "engines": {
+    "rec": {
+      "ort": {
+        "rows": [
+          {
+            "shape": [
+              1,
+              12,
+              3499
+            ],
+            "median_ms": 1.536,
+            "prepare_ms": 60.821
+          },
+          {
+            "shape": [
+              2,
+              20,
+              3499
+            ],
+            "median_ms": 6.057,
+            "prepare_ms": null
+          },
+          {
+            "shape": [
+              8,
+              60,
+              3499
+            ],
+            "median_ms": 69.368,
+            "prepare_ms": null
+          }
+        ],
+        "peak_MiB": 101.64
+      },
+      "tract": {
+        "rows": [
+          {
+            "shape": [
+              1,
+              12,
+              3499
+            ],
+            "median_ms": 6.595,
+            "prepare_ms": 247.324,
+            "abs_max": 9.5367431640625e-07,
+            "abs_mean": 6.739956509571599e-11,
+            "decoded": [
+              "蓝图"
+            ],
+            "matches_reference": true
+          },
+          {
+            "shape": [
+              2,
+              20,
+              3499
+            ],
+            "median_ms": 16.625,
+            "prepare_ms": null,
+            "abs_max": 6.109476089477539e-06,
+            "abs_mean": 3.137775317352265e-10,
+            "decoded": [
+              "蓝图",
+              "机体"
+            ],
+            "matches_reference": true
+          },
+          {
+            "shape": [
+              8,
+              60,
+              3499
+            ],
+            "median_ms": 260.925,
+            "prepare_ms": null,
+            "abs_max": 1.0251998901367188e-05,
+            "abs_mean": 6.511114980511934e-10,
+            "decoded": [
+              " 蓝图",
+              "机体",
+              "系统",
+              "机架",
+              " 蓝图",
+              "机体",
+              "系统",
+              "机架"
+            ],
+            "matches_reference": true
+          }
+        ],
+        "peak_MiB": 82.38
+      }
+    },
+    "det": {
+      "ort": {
+        "rows": [
+          {
+            "shape": [
+              1,
+              1,
+              64,
+              128
+            ],
+            "median_ms": 4.136,
+            "prepare_ms": 189.352
+          },
+          {
+            "shape": [
+              2,
+              1,
+              64,
+              128
+            ],
+            "median_ms": 5.747,
+            "prepare_ms": null
+          },
+          {
+            "shape": [
+              1,
+              1,
+              96,
+              160
+            ],
+            "median_ms": 5.488,
+            "prepare_ms": null
+          },
+          {
+            "shape": [
+              1,
+              1,
+              320,
+              640
+            ],
+            "median_ms": 82.048,
+            "prepare_ms": null
+          }
+        ],
+        "peak_MiB": 104.43
+      },
+      "tract": {
+        "rows": [],
+        "error": "Failed analyse for node #898 \"Concat.2\" InferenceConcat\n\nCaused by:\n    0: Infering facts\n    1: Applying rule inputs[0].shape[2] == inputs[1].shape[2] == inputs[2].shape[2] == inputs[3].shape[2]\n    2: Impossible to unify MulInt(8, Div(Add([Sym(DynamicDimension.1), Val(31)]), 32)) with MulInt(4, Broadcast([MulInt(2, Div(Add([Sym(DynamicDimension.1), Val(31)]), 32)), Div(Add([Sym(DynamicDimension.1), Val(15)]), 16)])).",
+        "stage": "prepare",
+        "peak_MiB": 62.96
+      },
+      "tract-hw": {
+        "rows": [
+          {
+            "shape": [
+              1,
+              1,
+              64,
+              128
+            ],
+            "median_ms": 10.006,
+            "prepare_ms": 262.146,
+            "abs_max": 1.3053417205810547e-05,
+            "abs_mean": 3.9375663618557155e-07,
+            "different_mask_pixels_at_0.2": 0
+          },
+          {
+            "shape": [
+              2,
+              1,
+              64,
+              128
+            ],
+            "median_ms": 36.907,
+            "prepare_ms": null,
+            "abs_max": 1.5079975128173828e-05,
+            "abs_mean": 3.672885213745758e-07,
+            "different_mask_pixels_at_0.2": 0
+          },
+          {
+            "shape": [
+              1,
+              1,
+              96,
+              160
+            ],
+            "median_ms": 16.553,
+            "prepare_ms": 410.457,
+            "abs_max": 2.2232532501220703e-05,
+            "abs_mean": 3.870460147936683e-07,
+            "different_mask_pixels_at_0.2": 0
+          },
+          {
+            "shape": [
+              1,
+              1,
+              320,
+              640
+            ],
+            "median_ms": 195.165,
+            "prepare_ms": 207.064,
+            "abs_max": 6.431341171264648e-05,
+            "abs_mean": 3.863820268179552e-07,
+            "different_mask_pixels_at_0.2": 0
+          }
+        ],
+        "peak_MiB": 116.28
+      }
+    }
+  },
+  "font_sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a"
+}

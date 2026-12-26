@@ -1,0 +1,152 @@
+{
+  "models": "AaFrame v0.2.21 (same hashes as probe.py)",
+  "rust_ort": "2.0.0-rc.15 api-31",
+  "runtime_sha256": "6c1585d1bbf45b0712ea4a21b705c5fcb4ba04ff2e30f1fbf81a49faf658638f",
+  "executable_bytes": 779712,
+  "repeats": 5,
+  "cases": {
+    "rec": {
+      "prepare_ms": 262.848688,
+      "rows": [
+        {
+          "abs_max": 0,
+          "abs_mean": 0,
+          "decoded": [
+            "蓝图"
+          ],
+          "matches_reference": true,
+          "input_NHW": [
+            1,
+            48,
+            96
+          ],
+          "output_shape": [
+            1,
+            12,
+            3499
+          ],
+          "median_ms": 1.524553
+        },
+        {
+          "abs_max": 0,
+          "abs_mean": 0,
+          "decoded": [
+            "蓝图",
+            "机体"
+          ],
+          "matches_reference": true,
+          "input_NHW": [
+            2,
+            48,
+            161
+          ],
+          "output_shape": [
+            2,
+            20,
+            3499
+          ],
+          "median_ms": 4.553208000000001
+        },
+        {
+          "abs_max": 0,
+          "abs_mean": 0,
+          "decoded": [
+            " 蓝图",
+            "机体",
+            "系统",
+            "机架",
+            " 蓝图",
+            "机体",
+            "系统",
+            "机架"
+          ],
+          "matches_reference": true,
+          "input_NHW": [
+            8,
+            48,
+            480
+          ],
+          "output_shape": [
+            8,
+            60,
+            3499
+          ],
+          "median_ms": 51.460747
+        }
+      ]
+    },
+    "det": {
+      "prepare_ms": 116.04619100000001,
+      "rows": [
+        {
+          "abs_max": 0,
+          "abs_mean": 0,
+          "input_NHW": [
+            1,
+            64,
+            128
+          ],
+          "output_shape": [
+            1,
+            1,
+            64,
+            128
+          ],
+          "median_ms": 1.1182709999999998,
+          "different_mask_pixels_at_0.2": 0
+        },
+        {
+          "abs_max": 0,
+          "abs_mean": 0,
+          "input_NHW": [
+            2,
+            64,
+            128
+          ],
+          "output_shape": [
+            2,
+            1,
+            64,
+            128
+          ],
+          "median_ms": 2.1024920000000002,
+          "different_mask_pixels_at_0.2": 0
+        },
+        {
+          "abs_max": 0,
+          "abs_mean": 0,
+          "input_NHW": [
+            1,
+            96,
+            160
+          ],
+          "output_shape": [
+            1,
+            1,
+            96,
+            160
+          ],
+          "median_ms": 1.971715,
+          "different_mask_pixels_at_0.2": 0
+        },
+        {
+          "abs_max": 0,
+          "abs_mean": 0,
+          "input_NHW": [
+            1,
+            320,
+            640
+          ],
+          "output_shape": [
+            1,
+            1,
+            320,
+            640
+          ],
+          "median_ms": 20.732668,
+          "different_mask_pixels_at_0.2": 0
+        }
+      ]
+    }
+  }
+}
