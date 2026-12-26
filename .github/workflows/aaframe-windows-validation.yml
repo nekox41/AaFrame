@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   release-build:
-    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[ocr-only]') && !contains(github.event.head_commit.message, '[feed-only]') && !contains(github.event.head_commit.message, '[native-ocr-only]'))
+    if: github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message, '[vault-only]') && (!contains(github.event.head_commit.message, '[ocr-only]') && !contains(github.event.head_commit.message, '[feed-only]') && !contains(github.event.head_commit.message, '[native-ocr-only]')))
     name: PR 30 - Windows Release build and WebView2
     runs-on: windows-2022
     timeout-minutes: 45
@@ -138,32 +138,43 @@ jobs:
           fn ci_legacy_powershell_dpapi_interop() {
               use std::{io::Write, process::{Command, Stdio}, path::Path};
               let d = Dir::new();
-              let legacy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../worker/wm-vault.cjs").canonicalize().unwrap();
+              let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+              let legacy = here.parent().unwrap().parent().unwrap().join("worker/wm-vault.cjs");
+              assert!(legacy.is_absolute() && legacy.is_file());
               let node = r#"
           const fs = require('node:fs');
           const [vault, dir, verb] = process.argv.slice(1);
+          let v, supplied;
+          try { v = require(vault)(dir); } catch { console.error('legacy-module-load'); process.exit(2); }
+          try { supplied = JSON.parse(fs.readFileSync(0, 'utf8')); } catch { console.error('synthetic-fixture-stdin'); process.exit(3); }
           try {
-            const v = require(vault)(dir);
-            const supplied = JSON.parse(fs.readFileSync(0, 'utf8'));
             if (verb === 'write') v.save(supplied);
             else {
               const read = v.load();
-              if (!read || read.token !== supplied.token || read.user !== supplied.user || read.platform !== supplied.platform) process.exit(1);
+              if (!read || read.token !== supplied.token || read.user !== supplied.user || read.platform !== supplied.platform) {
+                console.error('synthetic-field-mismatch'); process.exit(4);
+              }
             }
-          } catch { process.exit(2); }
+          } catch (e) {
+            console.error(e.message === 'WM vault unavailable' ? 'legacy-powershell-unavailable' : 'legacy-storage-failure');
+            process.exit(5);
+          }
               "#;
               let run_legacy = |verb: &str, user: &str, platform: &str| {
                   let mut p = Command::new("node").arg("-e").arg(node).arg("--").arg(&legacy)
-                      .arg(&d.0).arg(verb).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null())
+                      .arg(&d.0).arg(verb).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped())
                       .spawn().unwrap();
                   {
                       let mut stdin = p.stdin.take().unwrap();
                       stdin.write_all(serde_json::json!({"token":TOKEN,"user":user,"platform":platform}).to_string().as_bytes()).unwrap();
                   }
-                  assert!(p.wait().unwrap().success(), "legacy Windows DPAPI interoperability failed");
+                  let result = p.wait_with_output().unwrap();
+                  let category = String::from_utf8_lossy(&result.stderr);
+                  assert!(result.status.success(), "synthetic Windows DPAPI {user} {verb}: {category}");
               };
               let v = vault::Vault::new(&d.0, vault::Dpapi);
               run_legacy("write", "Legacy", "pc");
+              run_legacy("read", "Legacy", "pc");
               let saved = v.load().unwrap().unwrap();
               assert!(saved.token.as_str() == TOKEN && saved.user == "Legacy" && saved.platform == "pc");
               v.save(&Secret::new(TOKEN.into(), "Rust".into(), "switch".into()).unwrap()).unwrap();
@@ -179,7 +190,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Windows legacy DPAPI interoperability failed' }
           'Synthetic Rust and old PowerShell DPAPI interoperate in both directions. No actual accounts or orders; production logging and UI integration not validated.' | Add-Content $env:GITHUB_STEP_SUMMARY
   legacy-ocr:
-    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[build-vault-only]') && !contains(github.event.head_commit.message, '[feed-only]') && !contains(github.event.head_commit.message, '[native-ocr-only]'))
+    if: github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message, '[vault-only]') && (!contains(github.event.head_commit.message, '[build-vault-only]') && !contains(github.event.head_commit.message, '[feed-only]') && !contains(github.event.head_commit.message, '[native-ocr-only]')))
     name: PR 36 - Reference OCR baseline on Windows
     runs-on: windows-2022
     timeout-minutes: 40
