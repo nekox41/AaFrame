@@ -1,9 +1,14 @@
-#fissures{margin:16px 0}
-#fissures .bar,#riven .bar,#notifyCenter .bar,.rvDialog .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-#fissures h2,#notifyCenter h2,.rvDialog h2,#riven .tabs{margin-right:auto}
-:is(#riven,#fissures) .tabs{display:flex;gap:6px}
-:is(#riven,#fissures) .tabs [aria-pressed=true]{background:var(--active);color:var(--rose);border-color:var(--rose)}
-.riftList{max-height:242px;overflow:auto;margin-top:12px}
+#sections{flex-wrap:wrap;row-gap:8px}
+.fissureFilters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 8px}
+.fissureFilters select{padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--control);color:var(--text);font-size:13px}
+.fissureFilters #fissureCount{margin-left:auto}
+#fissures{margin:4px 0 0}
+#fissures .riftList{max-height:360px;overflow:auto;margin-top:8px}
+#riven .bar,#notifyCenter .bar,.rvDialog .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#notifyCenter h2,.rvDialog h2,#riven .tabs{margin-right:auto}
+#riven .tabs{display:flex;gap:6px}
+#riven .tabs [aria-pressed=true]{background:var(--active);color:var(--rose);border-color:var(--rose)}
+.riftList{max-height:360px;overflow:auto;margin-top:8px}
 .riftList>div{display:grid;grid-template-columns:auto 1fr 2fr auto;align-items:center;padding:10px;gap:16px;border-top:1px solid var(--line)}
 .riftList time,.rvGrid b{color:var(--rose);font-variant-numeric:tabular-nums}
 .riftList span:not(.tag),.rvGrid small,#notifyCenter section>div,#noticeLog small{color:var(--muted)}

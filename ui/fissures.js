@@ -20,27 +20,55 @@ const fissures=(()=>{
   }
   return out.sort((a,b)=>a.end-b.end)
  }
- let group=groups[0],era=''
- function mount(){
-  const box=$('fissures')
-  box.innerHTML='<div class="bar"><h2>虚空裂缝</h2><div class="tabs">'+groups.map(g=>'<button>'+g+'</button>').join('')+'</div><select aria-label="筛选纪元"><option value="">全部纪元</option>'+eras.map(x=>'<option>'+x+'</option>').join('')+'</select></div><div class="riftList"></div>'
-  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{group=b.textContent;render()})
-  box.querySelector('select').value=era
-  box.querySelector('select').onchange=e=>{era=e.target.value;render()}
+ function filter(rows,{group,era='',missionType=''}={}){
+  return rows.filter(x=>(!group||x.group===group)&&(!era||x.era===era)&&(!missionType||x.type===missionType))
  }
- function render(now=Date.now()){
+ function missionTypes(rows,group){
+  return [...new Set(rows.filter(x=>!group||x.group===group).map(x=>x.type).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'))
+ }
+ let group=groups[0],era='',missionType=''
+ function mount(){
+  const bar=$('fissureFilters')
+  if(!bar)return
+  bar.innerHTML='<select id="fissureEra" aria-label="筛选纪元"><option value="">全部纪元</option>'+eras.map(x=>'<option>'+x+'</option>').join('')+'</select><select id="fissureType" aria-label="筛选任务类型"><option value="">全部任务</option></select><span id="fissureCount" class="source"></span>'
+  $('fissureEra').value=era
+  $('fissureEra').onchange=e=>{era=e.target.value;render()}
+  $('fissureType').onchange=e=>{missionType=e.target.value;render()}
+ }
+ function setGroup(next){
+  if(groups.includes(next))group=next
+ }
+ function render(now=Date.now(),groupIndex=null){
+  if(groupIndex!=null&&groups[groupIndex])group=groups[groupIndex]
   const box=$('fissures')
-  if(!box)return
-  const list=box.lastElementChild
-  const rows=parse(world.data,now).filter(x=>x.group===group&&(!era||era===x.era))
-  const key=JSON.stringify([group,era,rows,!!world.data])
+  if(!box||box.hidden)return
+  const list=box.querySelector('.riftList')
+  if(!list)return
+  const all=parse(world.data,now)
+  const availableTypes=missionTypes(all,group)
+  const typeSelect=$('fissureType')
+  if(typeSelect){
+   const typeKey=availableTypes.join('|')
+   if(typeSelect.dataset.key!==typeKey){
+    typeSelect.dataset.key=typeKey
+    const keep=missionType&&availableTypes.includes(missionType)?missionType:''
+    typeSelect.innerHTML='<option value="">全部任务</option>'+availableTypes.map(x=>'<option>'+safe(x)+'</option>').join('')
+    if(missionType&&!keep)missionType=''
+    typeSelect.value=keep
+   }
+  }
+  const eraSelect=$('fissureEra')
+  if(eraSelect&&eraSelect.value!==era)eraSelect.value=era
+  const rows=filter(all,{group,era,missionType})
+  const countEl=$('fissureCount')
+  if(countEl)countEl.textContent=world.data?rows.length+' 个裂缝':''
+  const key=JSON.stringify([group,era,missionType,rows.map(x=>[x.id,x.era,x.type,x.place]),!!world.data])
   if(list.dataset.key!==key){
    list.dataset.key=key
-   box.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===group))
    list.innerHTML=rows.map(x=>'<div><span class="tag">'+safe(x.era)+'</span><b>'+safe(x.type)+'</b><span>'+safe(x.place)+'</span><time></time></div>').join('')||'<p>'+(world.data?'暂无匹配的裂缝':'等待世界状态更新')+'</p>'
   }
-  list.querySelectorAll('time').forEach((t,i)=>t.textContent=duration(rows[i].end-now))
+  list.querySelectorAll('time').forEach((t,i)=>{if(rows[i])t.textContent=duration(rows[i].end-now)})
  }
- return {parse,groups,eras,types,mount,render}
+ return {parse,filter,missionTypes,groups,eras,types,mount,setGroup,render}
 })()
 if(typeof module!=='undefined')module.exports=fissures

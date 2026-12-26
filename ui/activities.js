@@ -217,8 +217,9 @@ function renderActivities(groups,cycles,now){
  const buttons=(names,current,prop)=>(prop==='tab'?tabOrder:names.map((_,i)=>i)).map(i=>`<button data-switch="${prop}" data-index="${i}" aria-pressed="${i===current}">${names[i]}</button>`).join('')
  if(!menu.dataset.ready){
   menu.dataset.ready='1'
-  menu.innerHTML=buttons(['赏金任务','每周科研','阿耶赏金'],section,'section')
-  sub.innerHTML='<div class="tabs">'+buttons(tabNames,tab,'tab')+'</div><div id="expiry" class="source"></div>'
+  menu.innerHTML=buttons(['赏金任务','每周科研','阿耶赏金',...fissures.groups],section,'section')
+  sub.innerHTML='<div class="tabs">'+buttons(tabNames,tab,'tab')+'</div><div id="fissureFilters" class="fissureFilters" hidden></div><div id="expiry" class="source"></div>'
+  fissures.mount()
   const modal=$('activityDialog')
   const dismiss=()=>{
    world.detail=null
@@ -256,20 +257,31 @@ function renderActivities(groups,cycles,now){
    renderWorld()
   }
  }
- const entry=section===1?studies.find(Boolean):groups[section===2?0:tab]
+ const isFissure=section>=3
+ const entry=isFissure?null:section===1?studies.find(Boolean):groups[section===2?0:tab]
  const rotation=[section,tab,entry?.Seed,stamp(entry?.Expiry),section===0&&tab<2?cycles[0]?.[0]:'',section===1?studies.map(c=>stamp(c?.Expiry)).join():''].join('/')
  if(world.detail?.rotation!==rotation)world.detail=null
  const detail=world.detail
  const modal=$('activityDialog')
  if(!detail&&modal.open){modal.close();$('activityBody').replaceChildren()}
  const key=[rotation,detail?.id,detail?.stage,entry?'':world.busy].join('/')
- const expiry=section===1&&detail?studies[detail.id]:entry
+ const expiry=isFissure?null:section===1&&detail?studies[detail.id]:entry
  $('expiry').textContent=expiry?duration(stamp(expiry.Expiry)-now)+(section===1?' 后重置':' 后轮换'):''
  if(modal.open)$('activityCategory').textContent=[['赏金任务 · '+tabNames[tab],'每周科研','阿耶赏金'][section],$('expiry').textContent].join('　')
+ sub.querySelector('.tabs').hidden=section!==0
+ const filterBar=$('fissureFilters')
+ if(filterBar)filterBar.hidden=!isFissure
+ const fissureBox=$('fissures')
+ if(fissureBox)fissureBox.hidden=!isFissure
+ jobs.hidden=isFissure
+ $('bounties').querySelectorAll('[data-switch]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.index===world[b.dataset.switch]))
+ if(isFissure){
+  jobs.dataset.key=key
+  fissures.render(now,section-3)
+  return
+ }
  if(jobs.dataset.key===key&&modal.open===!!detail)return
  jobs.dataset.key=key;jobs.dataset.rotation=rotation
- sub.querySelector('.tabs').hidden=section!==0
- $('bounties').querySelectorAll('[data-switch]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.index===world[b.dataset.switch]))
  if(!entry){jobs.innerHTML=world.busy?'<p>正在同步…</p>':'<p>暂无有效数据，请刷新世界状态。</p>';return}
  try{
   const day=cycles[0]?.[0]==='白昼'

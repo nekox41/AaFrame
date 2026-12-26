@@ -49,8 +49,7 @@ function dashboard(){
  world.detail=null
  $('page').innerHTML=`<div class="bar worldHead"><h2>开放世界</h2><span id="feed"></span><button id="sync">↻ 刷新</button></div>
  <div class="cycles">${regions.map((name,i)=>`<button class="cycle" data-region="${i}"><span>${planets[i]} · ${name}</span><b></b><time></time><i></i><small></small></button>`).join('')}</div>
- <article id="fissures"></article>
- <div class="worldGrid"><article id="bounties"><div id="sections"></div><div id="subtabs"></div><div id="jobs"></div></article>
+ <div class="worldGrid"><article id="bounties"><div id="sections"></div><div id="subtabs"></div><div id="jobs"></div><div id="fissures" hidden><div class="riftList"></div></div></article>
  <div><article id="circuit"><div class="bar"><h2>本周回廊</h2><em id="weekly"></em></div><div id="choices"></div></article>
  <article class="todo" id="todo"></article></div></div>
  `
