@@ -2,6 +2,11 @@
 name="aa-warframe"
 version="0.2.21"
 edition="2021"
+[features]
+default = []
+# Legacy comparison is additionally unavailable in optimized Release builds.
+legacy-ocr-dev = []
+
 [build-dependencies]
 tauri-build="2"
 [dependencies]

@@ -1,11 +1,11 @@
 # 原生 OCR 接线验收（#26 OCR 子链）
 
-桌面 recognize(path, kind, trigger) 和 model_status(restart) 命令名、参数、事件、抓屏/快捷键、奖励时限及库存同意保护保持原样。在新候选中默认 rust-ort，不会失败后自动启动旧 OCR；仅开发对照可显式设置 AA_OCR_BACKEND=legacy 及旧版专用目录 AA_OCR_ROOT。新资源从 exe 旁 runtime/ocr-native 读取；开发覆盖 AA_OCR_NATIVE_ROOT 必须为绝对路径。旧包保留，不将比较路径混入新发行包。
+桌面 recognize(path, kind, trigger) 和 model_status(restart) 命令名、参数、事件、抓屏/快捷键、奖励时限及库存同意保护保持原样。在新候选中默认 rust-ort，不会失败后自动启动旧 OCR；仅开发对照可用非 Release 的 cargo build --features legacy-ocr-dev 构建，并显式设置 AA_OCR_BACKEND=legacy 及旧版专用目录 AA_OCR_ROOT。新资源从 exe 旁 runtime/ocr-native 读取；开发覆盖 AA_OCR_NATIVE_ROOT 必须为绝对路径。旧包保留，不将比较路径混入新发行包。
 
 ## 边界
 
 - crates/ocr-runtime 是桌面命令与离线回放共用的入口。只支持 PNG/JPEG，输入 40,000,000 像素和 160 MB 文件上限；RGBA/灰阶转为 RGB8，JPEG 不执行 EXIF 重定向（与旧解码接口一致）。PNG 使用项目已有 png，JPEG 仅增加 zune-jpeg/zune-core 纯 Rust 解码器；不附 OpenCV、不启动 HTTP 服务或 Python。
-- 从已验证原字节加载检测与识别模型，固定 ORT 1.32.0 CPU DLL。Windows 先用安全绝对路径、DLL 目录和 System32 搜索标志加载，缺 VC x64 前置时明确提示官方安装链接；不在 cwd/PATH 搜索。Linux 开发回放固定同版官方 wheel 的 so。复用同一个进程级禁遥测环境和两个会话。
+- 从已验证原字节加载检测与识别模型，固定 ORT 1.32.0 CPU DLL。Windows 先校验并保持 canonical 绝对 DLL 路径的只读句柄（禁止写入/删除共享）直至 ORT 初始化完成，依赖仅用 System32 搜索标志加载。直接用已加载模块的 API 表注册 ort，不重新打开 DLL，缺 VC x64 前置时明确提示官方安装链接；不在 cwd/PATH 搜索。Linux 开发回放固定同版官方 wheel 的 so。复用同一个进程级禁遥测环境和两个会话。
 - 有界单 worker，不并行重复模型或堆积队列。状态读取不等待算法；普通识别/失败不重建会话，显式重载仅在空闲/错误状态执行，复用进程级环境。状态 generation 可区分重载，native 无独立子进程 privateBytes 值（不伪报内存测量）。调用方收到 deadline/忙/加载错误；超时后正在运行的单次原生调用可能尚未返回，期间不开始第二个任务，晚到的结果不会作为成功。更细粒度的 ORT 中断和压力实测仍需验收。
 - 奖励用当前仓库已有奖励目录（不查询库存）；紫卡用公共段位装备表中主要/次要/近战/重武器/Archwing近战/守护武器双语映射。模型不下载，纠错有歧义则弃权，不取第一个候选。对低置信度、缺槽、无卡图不会返回可记录的成功奖励。紫卡负例遵守 parsed.success=false 的旧外层诊断结构。
 - 新包不附 VC DLL（用户前置官方 VC Redistributable）；仅过渡市场 Node 26.13.1 和 wm-worker.cjs 暂保留。旧 ZIP 中 Node.exe 与 [官方 SHA256](https://nodejs.org/dist/v26.13.1/SHASUMS256.txt) 完全相同，附原版完整 [LICENSE](https://raw.githubusercontent.com/nodejs/node/v26.13.1/LICENSE)。scripts/pack-market-node.ps1 校验精确长度、哈希和许可，不执行它或访问市场。Node 100,089,160 B 本身超过最终解压预算；过渡包不可当作最终全 Rust 版本发布。
