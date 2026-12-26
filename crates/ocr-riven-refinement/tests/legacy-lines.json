@@ -1,0 +1,91 @@
+{
+  "blank-riven-4k": {
+    "success": true,
+    "imageWidth": 3840,
+    "imageHeight": 2160,
+    "lines": []
+  },
+  "riven-zarr-1440p": {
+    "success": true,
+    "imageWidth": 2560,
+    "imageHeight": 1440,
+    "lines": [
+      {
+        "left": 1146.5,
+        "top": 694.0,
+        "right": 1413.5,
+        "bottom": 751.0,
+        "centerX": 1280.0,
+        "text": "沙皇 Visitis",
+        "confidence": 0.99375
+      },
+      {
+        "left": 1058.0,
+        "top": 796.0,
+        "right": 1500.0,
+        "bottom": 852.5,
+        "centerX": 1279.0,
+        "text": "+123.4% 暴击几率",
+        "confidence": 0.96493
+      },
+      {
+        "left": 1135.0,
+        "top": 896.5,
+        "right": 1425.0,
+        "bottom": 953.5,
+        "centerX": 1280.0,
+        "text": "-56.7% 伤害",
+        "confidence": 0.99999
+      },
+      {
+        "left": 1195.0,
+        "top": 1013.5,
+        "right": 1369.5,
+        "bottom": 1064.5,
+        "centerX": 1282.25,
+        "text": "段位 12",
+        "confidence": 0.93245
+      }
+    ]
+  },
+  "blank-refinement-4k": {
+    "success": true,
+    "imageWidth": 3840,
+    "imageHeight": 2160,
+    "lines": []
+  },
+  "refinement-lith-1080p": {
+    "success": true,
+    "imageWidth": 1920,
+    "imageHeight": 1080,
+    "lines": [
+      {
+        "left": 85.5,
+        "top": 81.0,
+        "right": 375.0,
+        "bottom": 129.0,
+        "centerX": 230.25,
+        "text": "虚空遗物 精炼",
+        "confidence": 0.98201
+      },
+      {
+        "left": 88.5,
+        "top": 195.5,
+        "right": 224.5,
+        "bottom": 232.0,
+        "centerX": 156.5,
+        "text": "古纪 A1",
+        "confidence": 0.9569
+      },
+      {
+        "left": 265.0,
+        "top": 195.5,
+        "right": 408.0,
+        "bottom": 232.0,
+        "centerX": 336.5,
+        "text": "古纪 B2",
+        "confidence": 0.98672
+      }
+    ]
+  }
+}
