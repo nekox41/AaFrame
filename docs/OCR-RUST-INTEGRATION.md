@@ -8,7 +8,7 @@
 - 从已验证原字节加载检测与识别模型，固定 ORT 1.32.0 CPU DLL。Windows 先用安全绝对路径、DLL 目录和 System32 搜索标志加载，缺 VC x64 前置时明确提示官方安装链接；不在 cwd/PATH 搜索。Linux 开发回放固定同版官方 wheel 的 so。复用同一个进程级禁遥测环境和两个会话。
 - 有界单 worker，不并行重复模型或堆积队列。状态读取不等待算法；普通识别/失败不重建会话，显式重载仅在空闲/错误状态执行，复用进程级环境。状态 generation 可区分重载，native 无独立子进程 privateBytes 值（不伪报内存测量）。调用方收到 deadline/忙/加载错误；超时后正在运行的单次原生调用可能尚未返回，期间不开始第二个任务，晚到的结果不会作为成功。更细粒度的 ORT 中断和压力实测仍需验收。
 - 奖励用当前仓库已有奖励目录（不查询库存）；紫卡用公共段位装备表中主要/次要/近战/重武器/Archwing近战/守护武器双语映射。模型不下载，纠错有歧义则弃权，不取第一个候选。对低置信度、缺槽、无卡图不会返回可记录的成功奖励。紫卡负例遵守 parsed.success=false 的旧外层诊断结构。
-- 新包不附 VC DLL（用户前置官方 VC Redistributable）；仅过渡市场 Node 26.13.1 和 wm-worker.cjs 暂保留。旧 ZIP 中 Node.exe 与 [官方 SHA256](https://nodejs.org/dist/v26.13.1/SHASUMS256.txt) 完全相同，附原版完整 [LICENSE](https://raw.githubusercontent.com/nodejs/node/v26.13.1/LICENSE)。scripts/pack-market-node.ps1 校验精确长度、哈希和许可，不执行它或访问市场。Node 100,089,160 B 本身超过最终解压预算；过渡包不可当作最终全 Rust 版本发布。
+- 新包不附 VC DLL（用户前置官方 VC Redistributable）；市场使用独立 Rust 公共行情、私有会话和紫卡接口，旧 Node 仅用于离线协议对照测试，不随发行包分发。
 
 ## 复现（开发，无游戏/账号）
 

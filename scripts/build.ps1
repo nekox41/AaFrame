@@ -31,8 +31,6 @@ $cargoToolchain='+'+$Toolchain
 $dev=Join-Path $repoRoot 'target/dev'
 Push-Location $repoRoot
 try {
- node scripts/make-wm-worker.cjs --check
- if($LASTEXITCODE){throw 'Market worker validation failed'}
  node --test tests/*.test.cjs
  if($LASTEXITCODE){throw 'Node tests failed'}
 }finally{Pop-Location}
@@ -60,11 +58,11 @@ try {
   $stage=Join-Path $dev ('build-'+$buildId)
  }
  New-Item -ItemType Directory -Force -Path $stage | Out-Null
- foreach($name in 'Cargo.toml','Cargo.lock','build.rs','tauri.conf.json','icons','src','ui','capabilities'){
+ foreach($name in 'Cargo.toml','Cargo.lock','build.rs','tauri.conf.json','icons','src','ui','capabilities','tests'){
   Copy-Item -LiteralPath (Join-Path $repoRoot $name) -Destination $stage -Recurse -Force
  }
  # Only source/manifests; do not duplicate cached target directories.
- foreach($crate in 'ocr-det','ocr-rec','ocr-reward','ocr-riven-refinement','ocr-runtime'){
+ foreach($crate in 'ocr-det','ocr-rec','ocr-reward','ocr-riven-refinement','ocr-runtime','market-public'){
   $from=Join-Path $repoRoot ('crates/'+$crate)
   $to=Join-Path $stage ('crates/'+$crate)
   New-Item -ItemType Directory -Path $to -Force | Out-Null
@@ -75,9 +73,9 @@ try {
  }
  Push-Location $stage
  try {
-  foreach($crate in 'ocr-det','ocr-rec','ocr-reward','ocr-riven-refinement','ocr-runtime'){
+  foreach($crate in 'ocr-det','ocr-rec','ocr-reward','ocr-riven-refinement','ocr-runtime','market-public'){
    & cargo $cargoToolchain test --locked --release --manifest-path "crates/$crate/Cargo.toml"
-   if($LASTEXITCODE){throw "Native OCR tests failed: $crate"}
+   if($LASTEXITCODE){throw "Native crate tests failed: $crate"}
   }
   & cargo $cargoToolchain test --locked --release -q
   if($LASTEXITCODE){throw 'Application tests failed'}
@@ -92,9 +90,7 @@ try {
   if(Test-Path -LiteralPath $previous -PathType Leaf){Write-Output ("Previous aa-warframe.exe: {0} bytes" -f (Get-Item -LiteralPath $previous).Length)}
   Copy-Item -LiteralPath $exe,$loader -Destination $packageStage
   Write-Output ("Release aa-warframe.exe: {0} bytes" -f (Get-Item -LiteralPath $exe).Length)
-  # Market worker is its own temporary compatibility boundary; no OCR service or Python.
-  Copy-Item -LiteralPath "$repoRoot/src/wm-worker.cjs" -Destination "$packageStage/runtime/wm-worker.cjs"
-  & "$PSScriptRoot/pack-market-node.ps1" -SourceZip $NativeSourceZip -RuntimeDirectory "$packageStage/runtime"
+  # Runtime contains only native OCR assets. Node/Python remain developer test tooling.
   Copy-Item -LiteralPath "$repoRoot/LICENSE" -Destination "$packageStage/LICENSE"
 
   [IO.Directory]::Move($packageStage,$OutputDirectory)

@@ -114,3 +114,25 @@ fn riven_timeout_is_not_empty_book() {
         json!({"error":"紫卡数据暂不可用"})
     );
 }
+
+#[test]
+fn malformed_attributes_do_not_hide_renderable_auctions() {
+    let doc: Value = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/riven-malformed-public.json"
+    ))
+    .unwrap();
+    let body = doc["doc"].to_string();
+    let f = Fixture::fast(vec![Answer(200, "", &body, Duration::ZERO)]);
+    assert_eq!(f.client.riven(Search, &search(), false), doc["expected"]);
+}
+
+#[test]
+fn entirely_malformed_provider_rows_are_not_an_empty_market() {
+    let f = Fixture::fast(vec![ok(
+        r#"{"payload":{"auctions":[{"item":{"type":"riven","attributes":[null]}}]}}"#,
+    )]);
+    assert_eq!(
+        f.client.riven(Search, &search(), false),
+        json!({"error":"紫卡数据暂不可用"})
+    );
+}

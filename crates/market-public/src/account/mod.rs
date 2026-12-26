@@ -1,5 +1,7 @@
 //! Staged native account implementation, never installed as a production command.
 #![cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub mod actor;
+mod riven_private;
 mod vault;
 mod wire;
 use crate::PublicMarket;
@@ -29,6 +31,8 @@ struct Secret {
     token: Zeroizing<String>,
     user: String,
     platform: String,
+    // Auth-session scoped: never persisted, never shared across login/logout.
+    riven_ids: std::collections::HashSet<String>,
 }
 impl Secret {
     fn new(token: String, user: String, platform: String) -> Result<Self, Error> {
@@ -47,6 +51,7 @@ impl Secret {
             token,
             user,
             platform,
+            riven_ids: Default::default(),
         })
     }
 }
@@ -89,11 +94,17 @@ pub struct Account {
     restore_blocked: bool,
 }
 impl Account {
+    /// Expose only the compile-time log safety condition for host smoke tests.
+    /// No vault, secret or network access.
+    pub fn credentials_logging_protected() -> bool {
+        log::STATIC_MAX_LEVEL <= log::LevelFilter::Info
+    }
+
     // Dependency audit: tungstenite TRACE can print complete token-carrying frames.
     // Refuse real initialization unless DEBUG/TRACE are statically eliminated.
     #[cfg(windows)]
     pub fn new(public: Arc<PublicMarket>) -> Result<Self, Error> {
-        if log::STATIC_MAX_LEVEL > log::LevelFilter::Info {
+        if !Self::credentials_logging_protected() {
             return Err(Error::UnsafeLogging);
         }
         let dir = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or(Error::Vault)?)

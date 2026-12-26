@@ -56,7 +56,7 @@ AaFrame 是一款本地优先、基于 Rust + Tauri 2 的轻量 Warframe 桌面�
 AaFrame/
 ├── src/       Rust 桌面端与已打包的 WM Worker
 ├── ui/        页面、样式和本地数据
-├── worker/    Warframe.market Worker 源码
+├── worker/    旧 Warframe.market 协议对照源码（仅开发测试）
 ├── scripts/   构建、OCR 打包与冒烟测试
 │   └── data/  数据生成脚本
 ├── tests/     Node.js 回归测试
@@ -68,12 +68,11 @@ AaFrame/
 Windows 需已安装 WebView2 和官方 Microsoft Visual C++ x64 运行库：[官方下载](https://aka.ms/vc14/vc_redist.x64.exe)。双击 Start.cmd 优先启动现有程序；构建新版本需按[原生 OCR 打包说明](docs/NATIVE-OCR-PACKAGING.md)准备固定版本资源。旧安装目录保留不覆盖。
 
 ```powershell
-# 构建期仅用于检验过渡市场 worker；OCR 不依赖 Node/Python
-npm install --prefix target/wm-build --ignore-scripts ws@8.23.4 esbuild@0.25.12
+# Node.js 仅运行开发测试，不随应用分发
 powershell -NoProfile -File .\scripts\build.ps1 -NativeSourceZip D:/cache/AaFrame-v0.2.21-windows-x64.zip -OrtWheel D:/cache/onnxruntime-1.32.0-cp313-cp313-win_amd64.whl
 ```
 
-编译使用 Release 配置。首次构建可创建 target/model/；若已存在，则输出新的独立候选目录（脚本打印路径），请从该目录运行。搬移时保留整个新候选目录。原生 OCR 不自动退回旧服务。完整轻量发行尚需市场原生接线与 Windows 验收，市场过渡 Node 包不符合最终体积目标。
+编译使用 Release 配置。首次构建可创建 target/model/；若已存在，则输出新的独立候选目录（脚本打印路径），请从该目录运行。搬移时保留整个新候选目录。原生 OCR 不自动退回旧服务。市场、价格和 OCR 全部走 Rust 原生服务，发行候选不包含 Node/Python。完整发行体积和 Windows 实机验收以最终 CI 结果为准。
 
 ## 相关项目
 
