@@ -1,4 +1,4 @@
-use crate::{Error, Model, Result};
+use crate::{Error, Input, Model, Result, image::Image};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -51,7 +51,7 @@ impl Default for Status {
 enum Request {
     Load,
     Process {
-        path: PathBuf,
+        input: Input,
         kind: String,
         deadline: Instant,
         reply: SyncSender<Result<Value>>,
@@ -60,6 +60,7 @@ enum Request {
 pub struct Worker {
     tx: SyncSender<Request>,
     status: Arc<Mutex<Status>>,
+    admission: Mutex<()>,
 }
 impl Worker {
     /// One bounded background queue, one environment/model pair, no subprocess.
@@ -99,7 +100,7 @@ impl Worker {
                             }
                         }
                         Request::Process {
-                            path,
+                            input,
                             kind,
                             deadline,
                             reply,
@@ -108,7 +109,7 @@ impl Worker {
                                 Err(Error::deadline())
                             } else if let Some(m) = model.as_mut() {
                                 match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                    m.process(&path, &kind, deadline)
+                                    m.process(input, &kind, deadline)
                                 })) {
                                     Ok(r) => r,
                                     Err(_) => {
@@ -137,7 +138,11 @@ impl Worker {
                 }
             })
             .map_err(|_| Error::unavailable("无法启动 OCR 工作线程"))?;
-        Ok(Self { tx, status })
+        Ok(Self {
+            tx,
+            status,
+            admission: Mutex::new(()),
+        })
     }
     fn load(&self, guard: &mut Status) -> Result<()> {
         self.tx
@@ -162,6 +167,34 @@ impl Worker {
         )
     }
     pub fn process(&self, path: &Path, kind: &str, deadline: Instant) -> Result<Value> {
+        self.submit(Input::File(path.to_path_buf()), kind, deadline)
+    }
+    /// Moves the single captured RGB8 buffer into the background worker.
+    /// No image encoding, file creation, file read or extra RGB buffer copy.
+    pub fn process_rgb(
+        &self,
+        rgb: Vec<u8>,
+        width: usize,
+        height: usize,
+        kind: &str,
+        deadline: Instant,
+    ) -> Result<Value> {
+        self.submit(
+            Input::Rgb(Image::from_rgb(rgb, width, height)?),
+            kind,
+            deadline,
+        )
+    }
+    fn submit(&self, input: Input, kind: &str, deadline: Instant) -> Result<Value> {
+        if !matches!(kind, "reward" | "refinement" | "riven") {
+            return Err(Error::invalid("未知模式"));
+        }
+        // Reserve admission even during cold model initialization. A concurrent
+        // request is rejected rather than keeping a second captured frame queued.
+        let _admission = self
+            .admission
+            .try_lock()
+            .map_err(|_| Error::unavailable("OCR 正在识别，请稍后重试"))?;
         loop {
             if Instant::now() >= deadline {
                 return Err(Error::deadline());
@@ -185,7 +218,7 @@ impl Worker {
                         let (tx, rx) = mpsc::sync_channel(1);
                         self.tx
                             .try_send(Request::Process {
-                                path: path.to_path_buf(),
+                                input,
                                 kind: kind.into(),
                                 deadline,
                                 reply: tx,
@@ -224,6 +257,29 @@ mod tests {
                 .as_nanos()
         ));
         let w = Worker::start(root).unwrap();
+        assert!(
+            w.process_rgb(
+                vec![0; 2],
+                1,
+                1,
+                "reward",
+                Instant::now() + Duration::from_secs(1)
+            )
+            .is_err()
+        );
+        {
+            let _claim = w.admission.lock().unwrap();
+            let blocked = w
+                .process_rgb(
+                    vec![0, 0, 0],
+                    1,
+                    1,
+                    "reward",
+                    Instant::now() + Duration::from_secs(1),
+                )
+                .unwrap_err();
+            assert!(blocked.to_string().contains("正在识别"));
+        }
         let e = w
             .process(Path::new("no-file"), "reward", Instant::now())
             .unwrap_err();

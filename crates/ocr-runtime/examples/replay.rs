@@ -123,10 +123,54 @@ fn main() -> Result<(), E> {
             pass &= warm["passed"] == true;
             println!("{}", json!({"id":c["id"],"warmup":warm}));
         }
+        let mut file_result = None;
         for run in 1..=runs {
             let result = run_case(&w, kind, &base.join(name), &c["expected"])?;
             pass &= result["passed"] == true;
+            file_result = Some(result["result"].clone());
             println!("{}", json!({"id":c["id"],"run":run,"check":result}));
+        }
+        if let Some(raw) = c["rawRGB"].as_str() {
+            let raw = Path::new(raw);
+            if !matches!(
+                raw.components().collect::<Vec<_>>().as_slice(),
+                [std::path::Component::Normal(_)]
+            ) {
+                return Err("RGB fixture must be in its own directory".into());
+            }
+            let dimension = |key: &str| {
+                c[key]
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("invalid RGB dimension")
+            };
+            let (width, height) = (dimension("width")?, dimension("height")?);
+            let len = width
+                .checked_mul(height)
+                .filter(|&n| n > 0 && n <= 40_000_000)
+                .and_then(|n| n.checked_mul(3))
+                .ok_or("invalid RGB dimensions")?;
+            let raw = base.join(raw);
+            if fs::metadata(&raw)?.len() != len as u64 {
+                return Err("invalid raw RGB length".into());
+            }
+            let data = fs::read(raw)?;
+            let hash = Sha256::digest(&data)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>();
+            if c["rawSHA256"].as_str() != Some(hash.as_str()) {
+                return Err("RGB fixture digest mismatch".into());
+            }
+            let started = Instant::now();
+            let result =
+                w.process_rgb(data, width, height, kind, started + Duration::from_secs(20))?;
+            let same = Some(result) == file_result;
+            pass &= same;
+            println!(
+                "{}",
+                json!({"id":c["id"],"rawParity":{"passed":same,"elapsedMs":started.elapsed().as_millis()}})
+            );
         }
     }
     println!("{}", json!({"beforeReloadHealth":w.health(false)?}));
