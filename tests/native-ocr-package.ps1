@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$SourceZip,[Parameter(Mandatory=$true)][string]$TestParent)
+param([Parameter(Mandatory=$true)][string]$SourceZip,[Parameter(Mandatory=$true)][string]$OrtWheel,[Parameter(Mandatory=$true)][string]$TestParent)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
@@ -11,9 +11,9 @@ $test = Join-Path $TestParent ('ocr-pack-tests-' + [Guid]::NewGuid().ToString('N
 if (!(Test-Path -LiteralPath $TestParent -PathType Container)) { throw 'TestParent must exist.' }
 [void](New-Item -ItemType Directory -Path $test)
 
-function ExpectFailure([string]$Source,[string]$Destination,[string]$Expected) {
+function ExpectFailure([string]$Source,[string]$Destination,[string]$Expected,[string]$Wheel=$OrtWheel) {
     $failure = $null
-    try { & $script -SourceZip $Source -StageDirectory $Destination | Out-Null }
+    try { & $script -SourceZip $Source -OrtWheel $Wheel -StageDirectory $Destination | Out-Null }
     catch { $failure = $_.Exception.Message }
     if ($null -eq $failure -or !$failure.Contains($Expected)) {
         throw "Expected rejection containing '$Expected'; got '$failure'"
@@ -21,7 +21,7 @@ function ExpectFailure([string]$Source,[string]$Destination,[string]$Expected) {
 }
 # Positive test: real published asset (not a mock).
 $stage = Join-Path $test 'fresh-stage'
-$r = & $script -SourceZip $SourceZip -StageDirectory $stage
+$r = & $script -SourceZip $SourceZip -OrtWheel $OrtWheel -StageDirectory $stage
 $native = Join-Path $stage 'runtime/ocr-native'
 $files = @(Get-ChildItem -LiteralPath $stage -File -Force -Recurse)
 if ($r.Files -ne $pin.files.Count -or $files.Count -ne $pin.files.Count) {
@@ -53,6 +53,9 @@ $bad = Join-Path $test 'corrupt.zip'
 $badDest = Join-Path $test 'must-not-exist'
 ExpectFailure $bad $badDest 'SHA-256/size mismatch'
 if (Test-Path -LiteralPath $badDest) { throw 'Invalid ZIP created an output.' }
+ExpectFailure $SourceZip $badDest 'ORT wheel is not the pinned' $bad
+if (Test-Path -LiteralPath $badDest) { throw 'Invalid wheel created an output.' }
+if (@($files | Where-Object { $_.Extension -ieq '.dll' }).Count -ne 1 -or !(Test-Path -LiteralPath (Join-Path $native 'onnxruntime.dll') -PathType Leaf)) { throw 'Expected only the official ORT DLL, no CRT DLLs.' }
 
 # Negative test: target/model is forbidden before creation, regardless of existence.
 $forbidden = Join-Path $root ('target/model/never-create-' + [Guid]::NewGuid().ToString('N'))
@@ -71,6 +74,6 @@ if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
 ExpectFailure $SourceZip (Join-Path $link 'rejected') 'symbolic link or junction'
 if (Test-Path -LiteralPath (Join-Path $realParent 'rejected')) { throw 'Junction alias bypassed protection.' }
 
-Write-Output "PASS 5 checks (real asset, existing stage, invalid ZIP, protected path, reparse alias)."
+Write-Output "PASS 6 checks (real assets, existing stage, invalid ZIP, invalid wheel, protected path, reparse alias)."
 Write-Output "Native OCR files: $($r.Files); bytes: $($r.Bytes)."
 Write-Output "Test data retained in the isolated directory: $test"

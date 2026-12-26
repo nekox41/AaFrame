@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$SourceZip,
+    [Parameter(Mandatory=$true)][string]$OrtWheel,
     [Parameter(Mandatory=$true)][string]$StageDirectory
 )
 Set-StrictMode -Version Latest
@@ -53,6 +54,7 @@ function CheckPe64([string]$Path) {
 }
 
 $source = AbsolutePath $SourceZip
+$wheelSource = AbsolutePath $OrtWheel
 $dest = (AbsolutePath $StageDirectory).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
 $model = (AbsolutePath (Join-Path (Split-Path -Parent $PSScriptRoot) 'target/model')).TrimEnd([IO.Path]::DirectorySeparatorChar,[IO.Path]::AltDirectorySeparatorChar)
 $cmp = [StringComparison]::OrdinalIgnoreCase
@@ -91,20 +93,34 @@ foreach ($item in $pins.files) {
 }
 $inputFile = [IO.File]::Open($source,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
 $zip = $null
+$wheelFile = $null
+$wheel = $null
 $tmp = $null
 try {
     # Hash and extract from one open handle (no separate mutable-path reopen).
     if ($inputFile.Length -ne [long]$pins.archiveBytes -or (HexSha256 $inputFile) -cne $pins.archiveSha256) {
         throw "Source ZIP is not the pinned $($pins.release) Windows x64 release (SHA-256/size mismatch)."
     }
+    $wheelFile = [IO.File]::Open($wheelSource,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    if ($wheelFile.Length -ne [long]$pins.ortWheel.bytes -or (HexSha256 $wheelFile) -cne $pins.ortWheel.sha256) {
+        throw 'ORT wheel is not the pinned official Windows x64 CPU 1.32.0 wheel (SHA-256/size mismatch).'
+    }
+    $wheelFile.Position = 0
+    $wheel = [IO.Compression.ZipArchive]::new($wheelFile,[IO.Compression.ZipArchiveMode]::Read,$true)
     $inputFile.Position = 0
     $zip = [IO.Compression.ZipArchive]::new($inputFile,[IO.Compression.ZipArchiveMode]::Read,$true)
     $entries = @{}
     foreach ($item in $pins.files) {
-        if (!$item.PSObject.Properties['archivePath']) { continue }
-        $matches = @($zip.Entries | Where-Object { $_.FullName -ceq $item.archivePath })
+        if ($item.PSObject.Properties['archivePath']) {
+            $archive = $zip
+            $entryPath = $item.archivePath
+        } elseif ($item.PSObject.Properties['wheelPath']) {
+            $archive = $wheel
+            $entryPath = $item.wheelPath
+        } else { continue }
+        $matches = @($archive.Entries | Where-Object { $_.FullName -ceq $entryPath })
         if ($matches.Count -ne 1 -or $matches[0].Length -ne [long]$item.bytes) {
-            throw "Missing, duplicate, or incorrect ZIP entry: $($item.archivePath)"
+            throw "Missing, duplicate, or incorrect ZIP entry: $entryPath"
         }
         $entries.Add($item.path, $matches[0])
     }
@@ -176,5 +192,7 @@ try {
     throw
 } finally {
     if ($null -ne $zip) { $zip.Dispose() }
+    if ($null -ne $wheel) { $wheel.Dispose() }
+    if ($null -ne $wheelFile) { $wheelFile.Dispose() }
     $inputFile.Dispose()
 }
