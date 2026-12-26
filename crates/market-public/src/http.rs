@@ -4,11 +4,24 @@ use std::{io::Read, time::Duration};
 
 impl PublicMarket {
     pub(super) fn fetch(&self, req: Request<'_>, path: &str) -> Result<(Value, usize), Error> {
+        let (doc, size) = self.document(path, "en", Some(req))?;
+        if matches!(req, Request::Book(_)) && size == 0 {
+            return Ok((json!({"status":404,"rows":[]}), 0));
+        }
+        Ok((decode(req, doc)?, size))
+    }
+
+    pub(super) fn document(
+        &self,
+        path: &str,
+        language: &str,
+        request: Option<Request<'_>>,
+    ) -> Result<(Value, usize), Error> {
         let res = match self
             .agent
             .get(&format!("{}{path}", self.base))
             .set("Platform", "pc")
-            .set("Language", "en")
+            .set("Language", language)
             .set("Accept", "application/json")
             .call()
         {
@@ -19,9 +32,9 @@ impl PublicMarket {
         match res.status() {
             200 => {}
             404 => {
-                return match req {
-                    Request::LowestSell(_) => Ok((Value::Null, 0)),
-                    Request::Book(_) => Ok((json!({"status":404,"rows":[]}), 0)),
+                return match request {
+                    Some(Request::LowestSell(_)) => Ok((json!({"data":{"sell":[]}}), 0)),
+                    Some(Request::Book(_)) => Ok((json!({"data":[], "status":404}), 0)),
                     _ => Err(Error::Http(404)),
                 }
             }
@@ -49,6 +62,6 @@ impl PublicMarket {
             return Err(Error::InvalidResponse);
         }
         let doc = serde_json::from_slice(&bytes).map_err(|_| Error::InvalidResponse)?;
-        Ok((decode(req, doc)?, bytes.len()))
+        Ok((doc, bytes.len()))
     }
 }
