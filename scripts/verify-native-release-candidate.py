@@ -38,7 +38,7 @@ def valid_pin(row):
     return {"bytes": row["bytes"], "sha256": row["sha256"]}
 
 
-def expected_files(repo, market_pin):
+def expected_files(repo):
     pins = json.loads((repo / "scripts/native-ocr-assets.json").read_text(encoding="utf-8"))
     native = {}
     for row in pins["files"]:
@@ -59,18 +59,11 @@ def expected_files(repo, market_pin):
             "Incorrect or duplicate model set")
     expected = {**native, "LICENSE": record(repo / "LICENSE"),
                 "aa-warframe.exe": None, "WebView2Loader.dll": None}
-    if market_pin:
-        # An explicit reviewed repo pin is required for the temporary legacy
-        # MARKET worker only. Never accept generic files or trust an archive's own manifest.
-        pin = json.loads((repo / "scripts/market-node-assets.json").read_text(encoding="utf-8"))
-        checked(set(pin) == {"node.exe", "node-LICENSE.txt"}, "Invalid market runtime pin")
-        expected.update({"runtime/" + k: valid_pin(v) for k, v in pin.items()})
-        expected["runtime/wm-worker.cjs"] = record(repo / "src/wm-worker.cjs")
     return expected
 
 
-def check_archive(repo, archive, market_pin=False):
-    expected = expected_files(repo, market_pin)
+def check_archive(repo, archive):
+    expected = expected_files(repo)
     checked(archive.stat().st_size < 300_000_000, "Archive exceeds hard validation bound")
     entries = {}
     seen = set()
@@ -113,10 +106,10 @@ def check_archive(repo, archive, market_pin=False):
     checked(entries.keys() == expected.keys(), "Archive misses required files")
     total = archive.stat().st_size
     target = total < 40_000_000 and size < 80_000_000
-    checked(target or market_pin, "Native-only candidate exceeds 40 MB ZIP / 80 MB unpacked target")
+    checked(target, "Native-only candidate exceeds 40 MB ZIP / 80 MB unpacked target")
     return {"zipBytes": total, "zipSha256": file_digest(archive), "unpackedBytes": size,
             "exeBytes": entries["aa-warframe.exe"]["bytes"], "targetMet": target,
-            "marketNodeRetained": market_pin, "files": entries}
+            "marketNodeRetained": False, "files": entries}
 
 
 def main():
@@ -125,8 +118,6 @@ def main():
     parser.add_argument("--sha", required=True, help="Exact reviewed source commit")
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--version", required=True, help="Unique intended release version; no v prefix")
-    parser.add_argument("--market-node-transition", action="store_true",
-                        help="Allow ONLY reviewed pinned Node executable, license and matching WM worker")
     args = parser.parse_args()
 
     def git(*command):
@@ -137,8 +128,6 @@ def main():
     checked(not git("status", "--porcelain", "--untracked-files=no"), "Dirty tracked source")
     required = ["Cargo.toml", "Cargo.lock", "tauri.conf.json", "LICENSE",
                 "scripts/native-ocr-assets.json"]
-    if args.market_node_transition:
-        required += ["scripts/market-node-assets.json", "src/wm-worker.cjs"]
     for path in required:
         checked(git("ls-files", "--", path) == path, "Unreviewed input file: " + path)
     checked(re.fullmatch(r"\d+\.\d+\.\d+", args.version), "Expected numeric release version")
@@ -150,7 +139,7 @@ def main():
     checked(len(versions) == 3 and all(v == args.version for v in versions),
             "Cargo/Tauri/lock version mismatch")
     checked(not git("tag", "-l", "v" + args.version), "Release tag already exists locally")
-    result = check_archive(args.repo, args.archive, args.market_node_transition)
+    result = check_archive(args.repo, args.archive)
     # This is an inspection report, not a claim of provenance, test results,
     # authenticity, or approval. Publish gates MUST also verify the trusted run.
     print(json.dumps({"source": args.sha, "version": args.version,

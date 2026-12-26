@@ -39,18 +39,15 @@ class ArchiveTest(unittest.TestCase):
                      "sha256": hashlib.sha256(self.pe).hexdigest()})
         self.files["runtime/ocr-native/onnxruntime.dll"] = self.pe
         (self.repo / "scripts/native-ocr-assets.json").write_text(json.dumps({"files": pins}))
-        (self.repo / "scripts/market-node-assets.json").write_text(json.dumps({
-            "node.exe": {"bytes": len(self.pe), "sha256": hashlib.sha256(self.pe).hexdigest()},
-            "node-LICENSE.txt": {"bytes": 1, "sha256": hashlib.sha256(b"L").hexdigest()}}))
 
-    def gate(self, changes=None, omit=None, transition=False):
+    def gate(self, changes=None, omit=None):
         file = self.repo / "candidate.zip"
         files = {**self.files, **(changes or {})}
         with ZipFile(file, "w") as z:
             for path, data in files.items():
                 if path != omit:
                     z.writestr(path, data)
-        return verify.check_archive(self.repo, file, transition)
+        return verify.check_archive(self.repo, file)
 
     def test_native_exact_allowlist(self):
         result = self.gate()
@@ -83,14 +80,10 @@ class ArchiveTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid PE"):
             self.gate({"aa-warframe.exe": b"broken"})
 
-    def test_market_transition_is_explicit_and_pinned(self):
-        market = {"runtime/node.exe": self.pe, "runtime/node-LICENSE.txt": b"L",
-                  "runtime/wm-worker.cjs": b"synthetic wm worker"}
-        with self.assertRaises(ValueError):
-            self.gate(market)
-        self.assertTrue(self.gate(market, transition=True)["marketNodeRetained"])
-        with self.assertRaisesRegex(ValueError, "Pinned entry mismatch"):
-            self.gate({**market, "runtime/wm-worker.cjs": b"stale"}, transition=True)
+    def test_market_transition_is_always_rejected(self):
+        for path in ("runtime/node.exe", "runtime/node-LICENSE.txt", "runtime/wm-worker.cjs"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "Unexpected file"):
+                self.gate({path: self.pe})
 
 
 if __name__ == "__main__":

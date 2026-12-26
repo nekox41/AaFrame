@@ -10,17 +10,16 @@
 ## 2. 同一 checkout 构建候选
 1. 检查生成的 WM worker 与源代码一致（过渡期仍需它；禁止从旧 ZIP 复制旧 worker），Node 全量回归及所有 Rust crates/tests；cargo --locked。任何失败或跳过必测项均不可发布。独立 OCR speed/accuracy 回归、真实模型文件哈希、Windows DPAPI 合成与公开/私有模拟市场回归。
 2. 从精确源 SHA 构建 `cargo build --release --locked`（或合并后的等价、已验证的新 build.ps1）。新目录中仅放 aa-warframe.exe、与该构建匹配的 WebView2Loader.dll、项目 LICENSE、#47 的 OCR 白名单。需保留其他系统运行库则先明确记录合法来源/哈希及白名单；不从旧 ZIP 整目录复制。
-3. 若市场未切换 Rust，**只能发布明确的 Rust OCR + Node 市场过渡包**，不得称为全原生。仅额外保留 `runtime/node.exe`、`runtime/wm-worker.cjs` 和与 Node 精确版本匹配的完整 `runtime/node-LICENSE.txt`（包含相关第三方许可）；先在独立 PR 审查并固定 `scripts/market-node-assets.json`（JSON 对象恰好包含 `node.exe` 和 `node-LICENSE.txt` 两项，各有 bytes: 正整数、sha256: 小写64字符），不要把 pin 作为未跟踪文件注入。若旧运行时许可未查明，候选只能内部测试。纯 Rust 市场路径通过后删除这些市场文件并用原生目标验收。
+3. 只发布 OCR 与市场服务均已切换 Rust 的候选。任一生产路径仍需 Node、Python、旧 worker 或旧 OCR HTTP 服务，一律停止，不发布过渡包；只读开发对照工具不得进入 ZIP。
 4. 无 Python、旧 OCR HTTP server/脚本、旧模型或任何真实账号/缓存/访问凭据。若保留 developer-only legacy 路径，不打包其依赖；确保默认 native、无环境变量污染、缺文件时明确报错。使用空白 Windows 用户目录、空白暂存目录，从最终 ZIP 解压后测试，不从源码目录或旧安装借用缺失文件。
 5. 包根直接含 EXE；创建 ZIP 时不加入额外目录前缀。审核命令（仅开发者/CI 工具，Python 不随 app 分发）：
 
 ```
 python -m unittest discover -s tests -p test_native_release_candidate.py
 python scripts/verify-native-release-candidate.py --repo . --sha <40-char-reviewed-SHA> --version <X.Y.Z> --archive <candidate.zip> > inspection.json
-# 过渡版明确追加 --market-node-transition；必须已核对 Node pin/许可
 ```
 
-检查器只做离线白名单、尺寸、SHA-256、x64 PE 与版本验证，不执行二进制，不证明编译来源。原生包 ZIP <40 MB、解压 <80 MB；过渡版如超目标要明确报告实际值，不得宣告 #12 总目标达成。检查器默认拒绝额外文件，有合法新增依赖须独立审查扩展白名单。
+检查器只做离线白名单、尺寸、SHA-256、x64 PE 与版本验证，不执行二进制，不证明编译来源。原生包 ZIP <40 MB、解压 <80 MB；超过目标即不通过。检查器拒绝额外文件，包括 Node 和旧 worker；如需新增静态语言、词典或配方数据，要先固定文件来源、哈希与许可并独立审查，不得放宽为整目录通配。
 
 ## 3. 最终 ZIP 的实机 smoke / artifact
 - Windows 合成测试要从该 ZIP 解压的目录加载同一 ORT DLL/模型，完成 native model_status/实际识别、多次识别与退出；核验启动时 WebView2（真正 app 进程的子进程）、文件名/版本、窗口、热键/Overlay 协议、UI 防误触回归与启动耗时。确认无旧 OCR 回环端口或 Python 服务进程。记录绝对 DLL 路径，不能依赖 runner 的旧 OCR 或 Python/Node PATH。
