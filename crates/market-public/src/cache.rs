@@ -86,7 +86,7 @@ impl PublicMarket {
         reply
     }
 
-    fn permit(&self) -> Result<(), Error> {
+    pub(crate) fn permit(&self) -> Result<(), Error> {
         loop {
             let wait = {
                 let mut state = self.state.lock().map_err(|_| Error::Busy)?;
