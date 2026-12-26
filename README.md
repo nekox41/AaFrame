@@ -65,19 +65,15 @@ AaFrame/
 
 ## 快速开始
 
-在安装了 WebView2 的 Windows 上双击 `Start.cmd`。它会优先启动现有程序，缺少程序时自动构建。
-
-构建脚本会优先使用本机的 `target/dev/` 开发环境。首次克隆后，请按[运行说明](docs/PORT.md)准备 Rust stable-gnu、GCC、windres、Node.js 和本地 OCR 源目录。可用 `AA_OCR_ROOT` 指定 OCR 源目录。在仓库根目录执行以下命令。
+Windows 需已安装 WebView2 和官方 Microsoft Visual C++ x64 运行库：[官方下载](https://aka.ms/vc14/vc_redist.x64.exe)。双击 Start.cmd 优先启动现有程序；构建新版本需按[原生 OCR 打包说明](docs/NATIVE-OCR-PACKAGING.md)准备固定版本资源。旧安装目录保留不覆盖。
 
 ```powershell
-# 首次构建安装市场 worker 的打包依赖
+# 构建期仅用于检验过渡市场 worker；OCR 不依赖 Node/Python
 npm install --prefix target/wm-build --ignore-scripts ws@8.23.4 esbuild@0.25.12
-# 修改 worker 源码后运行 node scripts/make-wm-worker.cjs 并核对生成差异
-powershell -NoProfile -File .\scripts\build.ps1
-.\target\model\aa-warframe.exe
+powershell -NoProfile -File .\scripts\build.ps1 -NativeSourceZip D:/cache/AaFrame-v0.2.21-windows-x64.zip -OrtWheel D:/cache/onnxruntime-1.32.0-cp313-cp313-win_amd64.whl
 ```
 
-迁移程序时请保留整个 `target/model/` 目录，其中包含运行时和识别模型。
+编译使用 Release 配置。首次构建可创建 target/model/；若已存在，则输出新的独立候选目录（脚本打印路径），请从该目录运行。搬移时保留整个新候选目录。原生 OCR 不自动退回旧服务。完整轻量发行尚需市场原生接线与 Windows 验收，市场过渡 Node 包不符合最终体积目标。
 
 ## 相关项目
 

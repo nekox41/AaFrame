@@ -2,9 +2,15 @@
 name="aa-warframe"
 version="0.2.21"
 edition="2021"
+[features]
+default = []
+# Legacy comparison is additionally unavailable in optimized Release builds.
+legacy-ocr-dev = []
+
 [build-dependencies]
 tauri-build="2"
 [dependencies]
+aaframe-ocr-runtime = { path = "crates/ocr-runtime" }
 tauri = { version = "2", features = ["tray-icon"] }
 serde_json="1"
 ureq={version="2",default-features=false,features=["json"]}
