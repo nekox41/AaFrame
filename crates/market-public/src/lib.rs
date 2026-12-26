@@ -2,6 +2,7 @@
 //! call its blocking methods off the UI thread. No URL, JWT or account input.
 pub mod account;
 mod cache;
+pub mod command;
 pub mod feed;
 mod http;
 mod rivens;
