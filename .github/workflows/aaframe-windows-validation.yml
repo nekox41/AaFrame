@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   release-build:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[ocr-only]')
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[ocr-only]') && !contains(github.event.head_commit.message, '[feed-only]'))
     name: PR 30 - Windows Release build and WebView2
     runs-on: windows-2022
     timeout-minutes: 45
@@ -113,7 +113,7 @@ jobs:
           }
           # Firewall blocks stay in place until this dedicated disposable VM is destroyed.
   session-vault:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[ocr-only]')
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[ocr-only]') && !contains(github.event.head_commit.message, '[feed-only]'))
     name: PR 38 - Windows account-only DPAPI interoperability
     runs-on: windows-2022
     timeout-minutes: 25
@@ -179,7 +179,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Windows legacy DPAPI interoperability failed' }
           'Synthetic Rust and old PowerShell DPAPI interoperate in both directions. No actual accounts or orders; production logging and UI integration not validated.' | Add-Content $env:GITHUB_STEP_SUMMARY
   legacy-ocr:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[build-vault-only]')
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[build-vault-only]') && !contains(github.event.head_commit.message, '[feed-only]'))
     name: PR 36 - Reference OCR baseline on Windows
     runs-on: windows-2022
     timeout-minutes: 40
@@ -237,3 +237,26 @@ jobs:
           '### PR 36 legacy Windows synthetic baseline' | Add-Content $env:GITHUB_STEP_SUMMARY
           $doc | ConvertTo-Json -Depth 10 | Add-Content $env:GITHUB_STEP_SUMMARY
           # This measures the old engine, including misses. It is not a Rust OCR or real-game acceptance check.
+  feed-idle:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[feed-only]')
+    name: PR 41 - Windows WebSocket idle close
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: fbab3b66dde2876f05ffbd0879b46144fd65e3c6
+          persist-credentials: false
+      - name: Run exact Windows build and five independent targeted trials
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne 'fbab3b66dde2876f05ffbd0879b46144fd65e3c6') { throw 'Wrong checkout' }
+          $manifest = 'crates/market-public/Cargo.toml'
+          cargo test --locked --manifest-path $manifest
+          if ($LASTEXITCODE) { throw 'Full Windows market tests failed' }
+          for ($i=1; $i -le 5; $i++) {
+            Write-Output "Windows idle close trial $i of 5"
+            cargo test --locked --manifest-path $manifest paused_and_idle_connections_cancel_and_stop_without_late_delivery
+            if ($LASTEXITCODE) { throw "Targeted Windows idle close failed in trial $i" }
+          }
+          'Windows full market suite and five isolated socket-closure trials passed on PR 41. Local synthetic WebSocket only.' | Add-Content $env:GITHUB_STEP_SUMMARY
