@@ -62,6 +62,19 @@ fn process(path: &Path, kind: &str, deadline: Instant) -> Result<Value, String> 
         Backend::Legacy => legacy::process(path, kind, deadline),
     }
 }
+fn process_live(frame: capture::Frame, kind: &str, deadline: Instant) -> Result<Value, String> {
+    match selected()? {
+        Backend::Native => native()?
+            .process_rgb(frame.rgb, frame.width, frame.height, kind, deadline)
+            .map_err(|e| e.to_string()),
+        #[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
+        Backend::Legacy => {
+            let shot = capture::legacy_snapshot(frame)
+                .map_err(|e| format!("capture_error 0x{:08x}", e.code().0))?;
+            legacy::process(&shot.0, kind, deadline)
+        }
+    }
+}
 #[tauri::command]
 pub(crate) async fn model_status(restart: bool) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || match selected()? {
@@ -118,7 +131,7 @@ fn live_frame(kind: &str, trigger: Option<u64>) -> Result<Value, String> {
             if std::time::Instant::now() >= deadline {
                 return Err("deadline".into());
             }
-            let shot = capture::capture(deadline)
+            let frame = capture::capture(deadline)
                 .map_err(|e| format!("capture_error 0x{:08x}", e.code().0))?;
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             if remaining.is_zero() {
@@ -129,8 +142,8 @@ fn live_frame(kind: &str, trigger: Option<u64>) -> Result<Value, String> {
                 remaining.as_millis()
             ));
             // Native processing is bounded by the original frame/reward deadline.
-            let doc = process(
-                &shot.0,
+            let doc = process_live(
+                frame,
                 kind,
                 if retry {
                     deadline.min(std::time::Instant::now() + Duration::from_secs(3))

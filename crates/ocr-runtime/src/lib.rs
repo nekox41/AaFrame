@@ -44,6 +44,11 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 pub type Result<T> = std::result::Result<T, Error>;
 
+// Owned input moved into the same worker; RGB8 never passes through disk/image codecs.
+pub(crate) enum Input {
+    File(std::path::PathBuf),
+    Rgb(image::Image),
+}
 pub struct Model {
     det: Detector,
     rec: RecognitionSession,
@@ -117,13 +122,16 @@ impl Model {
             Ok(())
         }
     }
-    pub fn process(&mut self, path: &Path, kind: &str, deadline: Instant) -> Result<Value> {
+    pub(crate) fn process(&mut self, input: Input, kind: &str, deadline: Instant) -> Result<Value> {
         if !matches!(kind, "reward" | "refinement" | "riven") {
             return Err(Error::invalid("未知模式"));
         }
         self.deadline = Some(deadline);
         self.check_deadline()?;
-        let im = image::read(path)?;
+        let im = match input {
+            Input::File(path) => image::read(&path)?,
+            Input::Rgb(image) => image,
+        };
         let (w, h) = (im.w, im.h);
         self.check_deadline()?;
         let result = if kind == "reward" {
