@@ -1,6 +1,7 @@
 //! Read-only public market client. Keep a single instance at the future app boundary;
 //! call its blocking methods off the UI thread. No URL, JWT or account input.
 mod cache;
+pub mod feed;
 mod http;
 mod rivens;
 pub use rivens::RivenAction;
