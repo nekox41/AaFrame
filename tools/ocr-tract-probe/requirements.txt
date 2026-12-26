@@ -1,0 +1,5 @@
+# Development probe only. No application dependencies.
+tract==0.23.12
+onnxruntime==1.32.0
+numpy==2.5.5
+pillow==13.0.0
