@@ -3,7 +3,11 @@
 mod db;
 mod geometry;
 mod raster;
-use ort::{environment::Environment, session::Session, value::TensorRef};
+use ort::{
+    environment::Environment,
+    session::{Session, builder::SessionBuilder},
+    value::{TensorElementType, TensorRef, ValueType},
+};
 use std::{borrow::Cow, error::Error, path::Path};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
@@ -64,12 +68,30 @@ impl Detector {
     /// Caller initializes one ORT environment from the trusted application resource and
     /// verifies model integrity. Reuse the detector instead of rebuilding for each image.
     pub fn open(env: &Environment, model: impl AsRef<Path>) -> Result<Self> {
-        let session = Session::builder(env)?
+        Self::from_session(Self::builder(env)?.commit_from_file(model)?)
+    }
+    /// Load the precise in-memory model bytes verified by the caller. This
+    /// avoids verifying a path and then reopening a potentially replaced file.
+    pub fn open_bytes(env: &Environment, model: &[u8]) -> Result<Self> {
+        Self::from_session(Self::builder(env)?.commit_from_memory(model)?)
+    }
+    fn builder(env: &Environment) -> Result<SessionBuilder> {
+        Ok(Session::builder(env)?
             .with_intra_threads(2)
             .map_err(|e| e.to_string())?
             .with_inter_threads(1)
-            .map_err(|e| e.to_string())?
-            .commit_from_file(model)?;
+            .map_err(|e| e.to_string())?)
+    }
+    fn from_session(session: Session) -> Result<Self> {
+        fn valid(outlets: &[ort::value::Outlet], channels: i64) -> bool {
+            outlets.len() == 1
+                && matches!(outlets[0].dtype(),
+                ValueType::Tensor { ty: TensorElementType::Float32, shape, .. }
+                if shape.as_ref() == [-1, channels, -1, -1])
+        }
+        if !valid(session.inputs(), 3) || !valid(session.outputs(), 1) {
+            return Err("incompatible dynamic FP32 OCR detector model".into());
+        }
         Ok(Self { session })
     }
     pub fn detect(
