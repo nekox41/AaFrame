@@ -1,0 +1,133 @@
+name: AaFrame secure ORT loader and OpenCV notice Windows regression
+on:
+  push:
+    branches: [ci/windows-secure-loader]
+    paths: ['.github/workflows/windows-secure-loader-verify.yml']
+permissions:
+  contents: read
+jobs:
+  secure-loader:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3ff5d8036d7965fc0adc059f5f098a749ad08fbb
+          path: native
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f0bca9481c2a97e97a2bc3583eea1f4b13d62a18
+          path: package
+          persist-credentials: false
+      - name: Stage exact new license-aware official assets and verify six safety tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git -C native rev-parse HEAD) -ne '3ff5d8036d7965fc0adc059f5f098a749ad08fbb' -or (git -C package rev-parse HEAD) -ne 'f0bca9481c2a97e97a2bc3583eea1f4b13d62a18') {throw 'Wrong exact candidate'}
+          git -C native rev-parse 'HEAD^{tree}'
+          git -C package rev-parse 'HEAD^{tree}'
+          $root=Join-Path $env:RUNNER_TEMP 'aa-secure-loader'
+          New-Item -ItemType Directory -Path $root,(Join-Path $root 'reports') | Out-Null
+          $zip=Join-Path $root 'legacy.zip'
+          $wheel=Join-Path $root 'official.whl'
+          Invoke-WebRequest 'https://github.com/nekox41/AaFrame/releases/download/v0.2.21/AaFrame-v0.2.21-windows-x64.zip' -OutFile $zip
+          Invoke-WebRequest 'https://files.pythonhosted.org/packages/6f/ee/a776ccc71ba54de3739c20c7c815d9695c55db1d08e2b3c621452676c23f/onnxruntime-1.32.0-cp313-cp313-win_amd64.whl' -OutFile $wheel
+          if ((Get-FileHash -LiteralPath $zip).Hash -ne 'A306C9B52C4A4AAAE04489607EBEA70207B6DF49EF0B37EF043F387DDE002359' -or (Get-FileHash -LiteralPath $wheel).Hash -ne 'C7F9AA98036BA2A47AA041A4A8C6D0A1F7BFE1BDE44C131DCD15CE334F2F148D') {throw 'Unexpected source hashes'}
+          powershell -NoProfile -File package/tests/native-ocr-package.ps1 -SourceZip $zip -OrtWheel $wheel -TestParent $root
+          if ($LASTEXITCODE) {throw 'Windows license/pack tests failed'}
+          $stage=Join-Path $root 'stage'
+          powershell -NoProfile -File package/scripts/pack-native-ocr.ps1 -SourceZip $zip -OrtWheel $wheel -StageDirectory $stage
+          if ($LASTEXITCODE) {throw 'Native stage failed'}
+          $ocr=Join-Path $stage 'runtime/ocr-native'
+          $source=(Resolve-Path package/crates/ocr-det/LICENSE-OpenCV-CALIPERS.txt).Path
+          $staged=Join-Path $ocr 'licenses/OpenCV-CALIPERS-BSD.txt'
+          $s1=(Get-FileHash -LiteralPath $source).Hash
+          $s2=(Get-FileHash -LiteralPath $staged).Hash
+          if ($s1 -ne $s2 -or $s2 -ne '80C61A319408BC3D9209679C8C9C2017CC74BC32948D139284E291E911EAC042') {throw 'OpenCV source and stage notice differ'}
+          "OpenCV source and staged license sha256 $s2" | Tee-Object -FilePath (Join-Path $root 'reports/license.txt')
+          "AA_ROOT=$root" | Add-Content $env:GITHUB_ENV
+          "AA_OCR=$ocr" | Add-Content $env:GITHUB_ENV
+      - name: Build real Windows MSVC secure native worker and synthetic fixtures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=$env:AA_ROOT
+          cargo test --locked --manifest-path native/crates/ocr-runtime/Cargo.toml
+          if ($LASTEXITCODE) {throw 'Native worker tests failed'}
+          cargo build --locked --release --example replay --manifest-path native/crates/ocr-runtime/Cargo.toml
+          if ($LASTEXITCODE) {throw 'Native worker driver failed'}
+          $exe=(Resolve-Path native/crates/ocr-runtime/target/release/examples/replay.exe).Path
+          $venv=Join-Path $root 'venv'
+          py -3.12 -m venv $venv
+          if($LASTEXITCODE){throw 'Python 3.12 unavailable'}
+          $py=Join-Path $venv 'Scripts/python.exe'
+          & $py -m pip install Pillow==11.3.0
+          if($LASTEXITCODE){throw 'Pillow setup failed'}
+          $font=Join-Path $env:WINDIR 'Fonts/msyh.ttc'
+          & $py native/scripts/ocr-baseline/fixtures.py --output (Join-Path $root 'fixtures') --font $font
+          if($LASTEXITCODE){throw 'Synthetic fixture generation failed'}
+          & $py native/crates/ocr-runtime/tests/prepare.py (Join-Path $root 'fixtures/manifest.json')
+          if($LASTEXITCODE){throw 'Synthetic JPEG generation failed'}
+          "AA_REPLAY=$exe" | Add-Content $env:GITHUB_ENV
+      - name: Run official DLL through secure loader, replay 11 labelled cases, reload; inspect actual module paths
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=$env:AA_ROOT
+          $exe=$env:AA_REPLAY
+          $ocr=$env:AA_OCR
+          $reports=Join-Path $root 'reports'
+          if(@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -eq 'False').Count){throw 'Inactive firewall'}
+          New-NetFirewallRule -DisplayName ('AaFrame replay '+[guid]::NewGuid()) -Program $exe -Direction Outbound -Action Block -Enabled True -Profile Any | Out-Null
+          $manifest=Join-Path $root 'fixtures/native-manifest.json'
+          $params='"{0}" "{1}" 1' -f $ocr,$manifest
+          $p=Start-Process -FilePath $exe -ArgumentList $params -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $reports 'replay.jsonl') -RedirectStandardError (Join-Path $reports 'replay.stderr.txt')
+          $modules=@{}
+          try {
+            for($i=0;$i -lt 900;$i++){
+              $p.Refresh()
+              if($p.HasExited){break}
+              try {foreach($m in $p.Modules){if($m.ModuleName -match '^(onnxruntime|msvcp140(_1)?|vcruntime140(_1)?)\.dll$'){ $modules[$m.ModuleName.ToLowerInvariant()]=$m.FileName }} } catch {if(!$p.HasExited){throw}}
+              Start-Sleep -Milliseconds 100
+            }
+            if(!$p.HasExited){throw 'Secure worker timed out'}
+            $p.WaitForExit()
+            $exit=$p.ExitCode
+          } finally {if(!$p.HasExited){Stop-Process -Id $p.Id}}
+          $modules | ConvertTo-Json | Tee-Object -FilePath (Join-Path $reports 'loaded-dlls.json')
+          if($modules['onnxruntime.dll'] -ne (Join-Path $ocr 'onnxruntime.dll')){throw 'Actual official staged DLL not observed'}
+          $vc=@($modules.Keys|Where-Object{$_ -match '^(msvcp|vcruntime)'})
+          if($vc.Count -eq 0){throw 'No system VC DLL loaded'}
+          foreach($k in $vc){
+            $path=$modules[$k]
+            if(!$path.StartsWith("$env:SystemRoot\System32\",[StringComparison]::OrdinalIgnoreCase)){throw 'VC dependency not loaded from System32'}
+            $sig=Get-AuthenticodeSignature -LiteralPath $path
+            "$k : $($sig.Status) [$($sig.SignerCertificate.Subject)]" | Tee-Object -FilePath (Join-Path $reports 'vc-signatures.txt') -Append
+            if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft'){throw 'VC signature not valid Microsoft'}
+          }
+          $rows=@(Get-Content -LiteralPath (Join-Path $reports 'replay.jsonl') | ForEach-Object {$_ | ConvertFrom-Json})
+          foreach($row in ($rows|Where-Object {$null -ne $_.check})){Write-Output "$($row.id): $($row.check.passed) / $($row.check.elapsedMs) ms"}
+          if ($exit -ne 0 -or @($rows|Where-Object {$null -ne $_.check -and $_.check.passed -eq $true}).Count -ne 11 -or @($rows|Where-Object {$null -ne $_.afterReload -and $_.afterReload.passed -eq $true}).Count -ne 1){Get-Content -LiteralPath (Join-Path $reports 'replay.stderr.txt');throw 'Native fixture or reload failed'}
+      - name: Verify damaged official DLL rejects before valid inference
+        if: always() && env.AA_REPLAY != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=$env:AA_ROOT
+          $bad=Join-Path $root 'damaged-dll'
+          Copy-Item -LiteralPath $env:AA_OCR -Destination $bad -Recurse
+          $f=[IO.File]::Open((Join-Path $bad 'onnxruntime.dll'),[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+          try{$v=$f.ReadByte();$f.Position=0;$f.WriteByte([byte]($v -bxor 1))} finally {$f.Dispose()}
+          $p=Start-Process -FilePath $env:AA_REPLAY -ArgumentList ('"{0}" "{1}" 1' -f $bad,(Join-Path $root 'fixtures/native-manifest.json')) -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $root 'reports/damaged-dll.stdout.txt') -RedirectStandardError (Join-Path $root 'reports/damaged-dll.stderr.txt')
+          try {if(!$p.WaitForExit(40000)){throw 'Damaged DLL rejection timeout'}} finally {if(!$p.HasExited){Stop-Process -Id $p.Id}}
+          $err=Get-Content -LiteralPath (Join-Path $root 'reports/damaged-dll.stderr.txt') -Raw
+          if($p.ExitCode -eq 0 -or !$err.Contains('onnxruntime.dll') -or (Get-Item -LiteralPath (Join-Path $root 'reports/damaged-dll.stdout.txt')).Length){throw 'Damaged official DLL not rejected before inference'}
+          Write-Output $err
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: exact-secure-loader-and-license-results
+          path: ${{ runner.temp }}/aa-secure-loader/reports
+          if-no-files-found: warn
+          retention-days: 1
