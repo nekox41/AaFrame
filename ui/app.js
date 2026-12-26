@@ -16,12 +16,20 @@ window.plugin={get:()=>api}
 function rewardStatus(state){
  window.__TAURI__?.core.invoke('reward_status',{state}).catch(()=>{})
 }
+function roundState(state,detail=''){
+ const failed=state==='识别失败'
+ $('roundState').textContent=[new Date().toLocaleTimeString('zh-CN',{hour12:false}),state,detail,failed?'不计入记录':''].filter(Boolean).join(' · ')
+ $('roundDiag').hidden=!failed
+}
+$('roundDiag').onclick=()=>$('modelStatus').click()
+$('rewardGoal').value=window.localStorage?.rewardGoal==='ducats'?'ducats':'plat'
+$('rewardGoal').onchange=()=>{window.localStorage.rewardGoal=$('rewardGoal').value}
 let activeReward=false
 async function scan(path,kind,trigger=null){
  if(kind==='refinement'&&!refreshGuide())return false
  const liveReward=kind==='reward'&&!path
  if(activeReward||busy&&!trigger)return false
- if(liveReward)activeReward=true
+ if(liveReward){activeReward=true;roundState('识别中')}
  busy=true
  window.paintModelBusy?.()
 
@@ -40,28 +48,27 @@ async function scan(path,kind,trigger=null){
  let applyPick
  if(!path)try{
   applyPick=window.recordRound?.(relicRewards)
+  roundState('识别成功',relicRewards.map(x=>x.displayName).join('、'))
   if(trigger&&typeof applyPick==='function'){
    window.__TAURI__.core.invoke('selection',{id:trigger,count:relicRewards.length})
     .then(index=>{if($('auto').checked)applyPick(index)})
     .catch(()=>{$('info').textContent='未能推测选取项，请在明细中确认。'})
   }
- }catch{rewardStatus("history_failed")}
+ }catch{roundState("识别成功","记录保存失败");rewardStatus("history_failed")}
  api.onRelicOpenRequest.fire()
  if(!path){
-  const labels=()=>guide.rewards(relicRewards)
-  const id=await showGuide(labels())
-  if(typeof wmMarket!=='undefined'){
-   wmMarket.live(relicRewards).then(updated=>{
-    if(!updated)return
-    applyPick?.updatePrices?.()
-    return window.__TAURI__.core.invoke('refresh_overlay',{id,labels:labels()})
-   }).catch(()=>rewardStatus('overlay_failed'))
-  }
+  const labels=guide.rewards(relicRewards)
+  await showGuide(labels).catch(()=>null)
  }
  }
  $('info').textContent='识别完成 · '+new Date().toLocaleTimeString()
  return true
- }catch(e){$('info').textContent=String(e);return false}
+ }catch(e){
+ const reason=String(e?.message??e??'').trim()||'未知原因'
+ if(liveReward&&!data)roundState('识别失败',reason)
+ $('info').textContent=reason
+ return false
+ }
  finally{if(liveReward)activeReward=false;busy=false;window.checkModel?.()}
 }
 api.onRelicScreenshotRequest.addListener(()=>api.SetNewRelicScreenshot('',false))

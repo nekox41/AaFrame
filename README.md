@@ -70,6 +70,9 @@ AaFrame/
 构建脚本会优先使用本机的 `target/dev/` 开发环境。首次克隆后，请按[运行说明](docs/PORT.md)准备 Rust stable-gnu、GCC、windres、Node.js 和本地 OCR 源目录。可用 `AA_OCR_ROOT` 指定 OCR 源目录。在仓库根目录执行以下命令。
 
 ```powershell
+# 首次构建安装市场 worker 的打包依赖
+npm install --prefix target/wm-build --ignore-scripts ws@8.23.4 esbuild@0.25.12
+# 修改 worker 源码后运行 node scripts/make-wm-worker.cjs 并核对生成差异
 powershell -NoProfile -File .\scripts\build.ps1
 .\target\model\aa-warframe.exe
 ```

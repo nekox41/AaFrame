@@ -7,11 +7,11 @@ name = "aa-warframe"
 version = "0.2.21"
 dependencies = [
  "png",
- "windows",
  "serde_json",
  "tauri",
  "tauri-build",
  "ureq",
+ "windows",
  "windows-sys 0.61.2",
 ]
 

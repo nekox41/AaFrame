@@ -1,7 +1,7 @@
-#planMenu{position:fixed;z-index:1000;padding:5px;background:var(--popup);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 26px #19122f22}
-#planMenu svg{width:18px;height:18px}
-#planMenu button{border:0;background:transparent}
-#planMenu button:hover{background:var(--active);color:var(--rose)}
+:is(#planMenu,#rvMenu){position:fixed;z-index:1000;padding:5px;background:var(--popup);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 26px #19122f22}
+:is(#planMenu,#rvMenu) svg{width:18px;height:18px}
+:is(#planMenu,#rvMenu) button{border:0;background:transparent}
+:is(#planMenu,#rvMenu) button:hover{background:var(--active);color:var(--rose)}
 #nav [data-go="4"]::after{content:'›';margin-left:auto;font-size:18px}
 .planLinks,#planTargets,.planPager{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .planPager{margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums}

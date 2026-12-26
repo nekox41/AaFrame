@@ -22,9 +22,9 @@ let searchSnapshot=null
 function updateStock(){
  const ready=!!stock.snapshot
  $('stockStatus').classList.toggle('synced',ready)
- $('stockStatus').innerHTML='<i></i>内存 <b>'+(ready?'已同步':'未同步')+'</b>'
+ $('stockStatus').innerHTML='<i></i>库存 <b>'+(ready?(['游戏内存','手动导入','自动导入'].includes(stock.snapshot.source)?stock.snapshot.source:'已同步'):'未同步')+'</b>'
  $('stockStatus').title=stockLabel()
- document.querySelectorAll('#nav [data-go]').forEach(b=>{b.hidden=locked(b.dataset.go)})
+ document.querySelectorAll('#nav [data-go]').forEach(b=>{b.hidden=+b.dataset.go!==1&&locked(b.dataset.go)})
  document.querySelectorAll('#nav [data-nav-group]').forEach(group=>{
   let item=group.nextElementSibling
   while(item?.dataset.go!==undefined&&item.hidden)item=item.nextElementSibling
@@ -138,7 +138,12 @@ function acceptStock(doc){
 }
 function renderInventory(i){
  const doc=stock.snapshot
- if(!doc)return openStock()
+ if(!doc){
+  $('page').innerHTML='<article><h2>库存未同步</h2><p>同步后可查看持有量、紫卡与 MOD。选择来源后，请阅读风险说明并手动同意。</p><div class="row"><button class="pink" id="stockFile">导入本地文件</button><button id="stockManage">查看其他来源</button></div></article>'
+  $('stockFile').onclick=()=>{openStock();document.querySelector('[data-stock-mode="manual"]').click()}
+  $('stockManage').onclick=openStock
+  return
+ }
  if(+i===1||+i===2)return stockGrid.show(doc,+i===2)
  if(+i===4||+i===12)return planner.render(doc,+i===12)
  if(+i===10)return renderProfile(doc)
@@ -158,7 +163,7 @@ function renderInventory(i){
   $('stockTotal').textContent=list.length+' 项'
   $('stockRows').innerHTML=list.slice(0,limit).map(item=>'<tr><td>'+safe(item.name)+'</td><td>'+safe(categories[item.category])+'</td><td>'+Number(item.count).toLocaleString()+'</td></tr>').join('')
   $('moreStock').hidden=limit>=list.length
-  $('stockEmpty').textContent=list.length?'':items.length?'没有匹配项':'此快照未提供本页数据，不能据此判断持有量。'
+  $('stockEmpty').textContent=list.length?'':items.length?'没有匹配项':names[i]+' · 此快照未提供相关数据，不能据此判断持有量。'
  }
  $('stockQuery').value=q
  $('stockQuery').oninput=()=>{limit=100;draw()}
@@ -209,7 +214,7 @@ function startStock(){
  $('results').addEventListener('click',e=>{
   const b=e.target.closest('[data-stock-result]')
   if(!b||!stock.snapshot)return
-  go(1);$('stockQuery').value=b.textContent;$('stockQuery').oninput()
+  go(1);$('stockQuery').setInventoryQuery(b.textContent,true)
  })
  updateStock()
  syncStock('init')

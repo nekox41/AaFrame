@@ -3,6 +3,13 @@ $ErrorActionPreference='Stop'
 $env:Path="$env:USERPROFILE\.cargo\bin;C:\Strawberry\c\bin;$env:Path"
 $stage=Join-Path $env:TEMP 'aa-warframe-local-build'
 $dev=Join-Path $repoRoot 'target/dev'
+Push-Location $repoRoot
+try {
+ node scripts/make-wm-worker.cjs --check
+ if($LASTEXITCODE){throw 'Market worker validation failed'}
+ node --test tests/*.test.cjs
+ if($LASTEXITCODE){throw 'Node tests failed'}
+}finally{Pop-Location}
 $drive=$null
 try {
  if(Test-Path -LiteralPath "$dev/bin/cargo.exe"){

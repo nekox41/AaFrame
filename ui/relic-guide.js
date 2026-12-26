@@ -36,14 +36,26 @@ const RelicGuide=(()=>{
   const cards=rows.map(({name,displayName})=>{
    const meta=typeof rewardCatalog==='undefined'?null:rewardCatalog[name]
    const forma=/forma|福马/i.test(name)
-   const plat=forma?null:window.rewardPrices?.[name]??null
+   const info=forma?null:window.marketQuotes?.getEstimateInfo?.(name)
+   const plat=forma?null:(info?info.price:window.rewardPrices?.[name]??null)
    const ducats=forma?null:meta?.ducats??null
-   return {reward:true,title:displayName,grade:forma?'Forma':meta?.grade,forma,plat,ducats,
-    updated:plat?window.rewardPriceTimes?.[name]??null:null}
+   return {reward:true,title:displayName,grade:forma?'Forma':meta?.grade,forma,plat,ducats}
   })
-  const maxPlat=Math.max(...cards.map(c=>c.plat||0))
-  const maxDucats=Math.max(...cards.map(c=>c.ducats||0))
-  return cards.map(c=>({...c,bestPlat:maxPlat>0&&c.plat===maxPlat,bestDucats:maxDucats>0&&c.ducats===maxDucats}))
+  const tradeable=cards.filter(c=>!c.forma)
+  const knownPlat=tradeable.filter(c=>c.plat>0)
+  const hasUnknownPlat=tradeable.length>knownPlat.length&&knownPlat.length>0
+  const maxPlat=knownPlat.length?Math.max(...knownPlat.map(c=>c.plat)):0
+  const maxDucats=Math.max(0,...cards.map(c=>c.ducats||0))
+  const tiePlat=maxPlat>0&&knownPlat.filter(c=>c.plat===maxPlat).length>1
+  const tieDucats=maxDucats>0&&cards.filter(c=>c.ducats===maxDucats).length>1
+  return cards.map(c=>({
+   ...c,
+   tiePlat,
+   tieDucats,
+   knownOnlyPlat:hasUnknownPlat,
+   bestPlat:maxPlat>0&&c.plat===maxPlat,
+   bestDucats:maxDucats>0&&c.ducats===maxDucats
+  }))
  }
  return {recommend,refine,rewards}
 })()

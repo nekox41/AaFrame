@@ -3,6 +3,9 @@ const root = path.resolve(__dirname, '..')
 const test=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
+
+const priceDeps=['market-policy','market-history','market-cache','prices']
+
 test('live rounds persist, duplicate candidates count separately and choices can be changed',async()=>{
  const store=new Map()
  function boot(){
@@ -31,6 +34,7 @@ test('live rounds persist, duplicate candidates count separately and choices can
  click(1)
  assert.match(nodes.roundStats.textContent,/已选 0/)
 })
+
 test('EE event respects toggle, forwards trigger time and commits once before overlay',async()=>{
  const nodes={},events={},calls=[]
  const getElementById=id=>nodes[id]??={replaceChildren(){},append(){}}
@@ -55,12 +59,26 @@ test('EE event respects toggle, forwards trigger time and commits once before ov
  await events.reward({payload:1000})
  assert.deepEqual(calls,['recognize','record','overlay'])
 })
-test('reward dashboard filters and bulk prices use canonical names',async()=>{
+
+test('reward dashboard filters and batch prices use canonical names',async()=>{
  const nodes={},store=new Map()
  const element=()=>({children:[],style:{},append(...els){this.children.push(...els)},replaceChildren(...els){this.children=els}})
- const ctx=vm.createContext({localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},document:{createElement:element},window:{__TAURI__:{core:{invoke:async(cmd,{name})=>name==='Vadarya Prime Receiver'?12:null}}},$:id=>nodes[id]??=element()})
- for(const file of ['reward-data','reward-book','prices'])vm.runInContext(fs.readFileSync(path.join(root, 'ui', file+'.js'),'utf8'),ctx)
- await new Promise(resolve=>setImmediate(resolve))
+ const ctx=vm.createContext({
+  localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
+  document:{createElement:element},
+  wmItems:{id_vad:['瓦德雅 Prime 枪机','Vadarya Prime Receiver','vadarya_prime_receiver']},
+  window:{__TAURI__:{core:{invoke:async(cmd,args)=>{
+   if(cmd==='market_cache_load')return {ok:true,metadata:{},estimates:{version:1,items:{}}}
+   if(cmd==='market_cache_save')return {ok:true}
+   if(cmd==='market_fetch_batch'&&args.source==='ducats'){
+    return {ok:true,fetchedAt:Date.now(),body:JSON.stringify({payload:{previous_hour:[{item:'id_vad',datetime:new Date().toISOString(),median:12,volume:10}],previous_day:[]}})}
+   }
+   return {ok:false,status:404}
+  }}}},
+  $:id=>nodes[id]??=element()
+ })
+ for(const file of ['reward-data','reward-book',...priceDeps])vm.runInContext(fs.readFileSync(path.join(root, 'ui', file+'.js'),'utf8'),ctx)
+ await new Promise(resolve=>setTimeout(resolve,20))
  ctx.window.recordRound([{name:'Vadarya Prime Receiver',displayName:'瓦德雅 Prime 枪机'},{name:'Cernos Prime Grip',displayName:'西诺斯 Prime 弓身'},{name:'Forma Blueprint',displayName:'Forma 蓝图'}])
  assert.deepEqual(nodes.medals.children.map(x=>x.children[1].textContent),[0,0,0,0])
  assert.deepEqual(nodes.medals.children.map(x=>x.children[2].textContent),['共遇到 0','共遇到 1','共遇到 1','共遇到 1'])
@@ -87,24 +105,54 @@ test('reward dashboard filters and bulk prices use canonical names',async()=>{
  nodes.roundPrev.onclick()
  assert.equal(nodes.roundPage.textContent,'1 / 2')
 })
-test('price initialization, periodic refresh and retry preserve cached prices',async()=>{
- let now=1000000,tick,calls=0,fail=false
- const el={},store=new Map()
- const ctx=vm.createContext({Date:class extends Date{static now(){return now}},
-  rewardCatalog:{A:{slug:'a'}},$:id=>el[id]??={},localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
-  window:{setInterval:f=>tick=f,refreshRewards(){},__TAURI__:{core:{invoke:async()=>{
-   calls++;if(fail)throw Error();return calls
-  }}}}})
- vm.runInContext(fs.readFileSync(path.join(root, 'ui', 'prices.js'),'utf8'),ctx)
- const flush=()=>new Promise(resolve=>setImmediate(resolve))
- await flush()
- assert.equal(ctx.window.rewardPrices.A,1)
- now+=6*3600000-1;tick();assert.equal(calls,1)
- fail=true;now++;tick();await flush()
- assert.equal(calls,3);assert.equal(ctx.window.rewardPrices.A,1)
- fail=false;now+=30*60000;tick();await flush()
- assert.equal(ctx.window.rewardPrices.A,4)
+
+test('OCR reward overlay uses local cache only with 0 wm_price calls and no timestamps',async()=>{
+ const calls=[],nodes={},store=new Map()
+ const wmItems={
+  id_a:['甲','Item A','item_a'],
+  id_b:['乙','Item B','item_b'],
+  id_c:['丙','Item C','item_c']
+ }
+ const rewardCatalog={A:{slug:'item_a',ducats:45,grade:'银'},B:{slug:'item_b',ducats:100,grade:'金'},C:{slug:'item_c',ducats:15,grade:'铜'},'Forma Blueprint':{ducats:null,grade:'铜'}}
+ const savedEstimates={
+  version:1,
+  items:{
+   'id_a|0|':{itemId:'id_a',name:'Item A',estimate:{price:50,source:'wm_ducats',basis:'day_median',observedAt:Date.now(),fetchedAt:Date.now(),volume:20}},
+   'id_b|0|':{itemId:'id_b',name:'Item B',estimate:{price:5,source:'relics_run',basis:'closed_median',observedAt:Date.now(),fetchedAt:Date.now(),volume:15}}
+  }
+ }
+ const ctx=vm.createContext({
+  localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
+  wmItems,rewardCatalog,
+  document:{getElementById:id=>nodes[id]??={style:{},replaceChildren(){},append(){}},createElement:()=>({style:{},append(){},replaceChildren(){}})},
+  $:id=>nodes[id]??={style:{},replaceChildren(){},append(){}},
+  window:{refreshRewards(){},__TAURI__:{event:{listen(){}},core:{invoke:async(cmd,args)=>{
+   calls.push([cmd,args])
+   if(cmd==='market_cache_load')return {ok:true,metadata:{relicsRun:{observedDate:new Date().toISOString().slice(0,10),itemCount:2},ducats:{fetchedAt:Date.now(),itemCount:2}},estimates:savedEstimates}
+   if(cmd==='recognize')return {replacements:['A','B','C','Forma Blueprint'],labels:['甲','乙','丙','Forma 蓝图']}
+   if(cmd==='overlay')return 42
+   if(cmd==='wm_price')throw Error('wm_price must never be called during OCR')
+   return {ok:false}
+  }}}}
+ })
+ for(const file of ['relic-guide','app',...priceDeps])vm.runInContext(fs.readFileSync(path.join(root, 'ui', file+'.js'),'utf8'),ctx)
+ await new Promise(resolve=>setTimeout(resolve,20))
+ calls.length=0
+ assert.equal(await ctx.scan('','reward'),true)
+ await new Promise(resolve=>setTimeout(resolve,20))
+ assert.deepEqual(calls.map(x=>x[0]),['recognize','overlay'])
+ assert.equal(calls.filter(x=>x[0]==='wm_price').length,0)
+ assert.equal(calls.filter(x=>x[0]==='refresh_overlay').length,0)
+ const labels=calls[1][1].labels
+ assert.equal(labels[0].plat,50)
+ assert.equal(labels[0].bestPlat,true)
+ assert.equal(labels[0].knownOnlyPlat,true)
+ assert.equal(labels[1].bestDucats,true)
+ assert.equal(labels[2].plat,null)
+ assert.equal(labels[3].forma,true)
+ assert.ok(labels.every(c=>!('updated' in c)&&!('quoteState' in c)))
 })
+
 test('mouse guesses stay in their own round and never replace a manual selection or cancellation',()=>{
  const nodes={},store=new Map()
  const element=()=>({children:[],append(...els){this.children.push(...els)},replaceChildren(...els){this.children=els}})
@@ -122,92 +170,7 @@ test('mouse guesses stay in their own round and never replace a manual selection
  click();latest(1)
  assert.equal(read()[0].pick,null)
 })
-test('cold start waits for WM, resumes after an outage and uses fresh cache silently',async()=>{
- const store=new Map(),calls=[]
- let offline=true
- function boot(){
-  const nodes={}
-  const $=id=>nodes[id]??={showModal(){this.open=true},close(){this.open=false}}
-  const ctx=vm.createContext({$,rewardCatalog:{A:{slug:'a'},B:{slug:'b'},Forma:{}},
-   localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
-   window:{refreshRewards(){},__TAURI__:{core:{invoke:async(cmd,args)=>{
-    calls.push(args?.name||cmd)
-    if(args.name==='B'&&offline)throw Error()
-    return args.name==='A'?7:12
-   }}}}})
-  vm.runInContext(fs.readFileSync(path.join(root, 'ui', 'prices.js'),'utf8'),ctx)
-  return nodes
- }
- const flush=()=>new Promise(resolve=>setImmediate(resolve))
- const failed=boot()
- assert.equal(failed.priceInit.open,true)
- await flush()
- assert.equal(failed.priceOffline.hidden,false)
- assert.equal(failed.priceInit.open,true)
- assert.equal(store.has('rewardPrices.v1'),false)
- offline=false
- calls.length=0
- const retried=boot()
- await flush()
- assert.deepEqual(calls,['B'])
- assert.equal(retried.priceInit.open,false)
- assert.deepEqual(JSON.parse(store.get('rewardPrices.v1')).prices,{A:7,B:12})
- calls.length=0
- const cached=boot()
- await flush()
- assert.ok(!cached.priceInit.open)
- assert.deepEqual(calls,[])
-})
-test('WM initialization can dock, reopen and show completion without blocking navigation',async()=>{
- const els={},store=new Map(),pending=[]
- const $=id=>els[id]??={style:{},showModal(){this.open=true},close(){this.open=false}}
- const ctx=vm.createContext({$,rewardCatalog:{A:{slug:'a'},B:{slug:'b'}},
-  localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
-  window:{refreshRewards(){},__TAURI__:{core:{invoke:cmd=>{
-   assert.equal(cmd,'wm_price')
-   return new Promise(resolve=>pending.push(resolve))
-  }}}}})
- vm.runInContext(fs.readFileSync(path.join(root, 'ui', 'prices.js'),'utf8'),ctx)
- const flush=()=>new Promise(resolve=>setImmediate(resolve))
- els.priceMin.onclick()
- assert.equal(els.priceInit.open,false)
- pending.shift()(8);await flush()
- assert.equal(els.dockCount.textContent,'1 / 2')
- els.priceDock.onclick()
- assert.equal(els.priceInit.open,true)
- els.priceMin.onclick()
- pending.shift()(3);await flush()
- assert.equal(els.dockState.textContent,'价格已更新')
- assert.equal(els.dockCount.textContent,'2 / 2')
- assert.equal(els.priceDock.hidden,false)
-})
-test('reward overlay renders cached quotes then updates once for distinct tradable items',async()=>{
- const calls=[],nodes={},store=new Map()
- store.set('rewardPrices.v1',JSON.stringify({time:Date.now(),source:'Warframe Market',prices:{A:5,B:7},times:{A:100,B:200}}))
- const ctx=vm.createContext({localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},rewardCatalog:{A:{slug:'a'},B:{slug:'b'},Forma:{}},
- document:{getElementById:id=>nodes[id]??={}},window:{refreshRewards(){},__TAURI__:{event:{listen(){}},core:{invoke:async(cmd,args)=>{
-  calls.push([cmd,args])
-  if(cmd==='recognize')return {replacements:['A','B','A','Forma']}
-  if(cmd==='overlay')return 42
-  if(cmd==='wm_price'){if(args.name==='B')throw Error();return 9}
- }}}}})
- for(const file of ['relic-guide','app','prices'])vm.runInContext(fs.readFileSync(path.join(root, 'ui', file+'.js'),'utf8'),ctx)
- await ctx.scan('','reward')
- await new Promise(resolve=>setImmediate(resolve))
- assert.deepEqual(calls.map(x=>x[0]),['recognize','overlay','wm_price','wm_price','refresh_overlay'])
- assert.equal(calls[1][1].labels[0].plat,5)
- const refresh=calls[4][1]
- assert.equal(refresh.id,42)
- assert.equal(calls[1][1].labels[0].updated,100)
- assert.ok(refresh.labels[0].updated>100)
- assert.equal(refresh.labels[1].updated,200)
 
- assert.equal(JSON.parse(store.get('rewardPrices.v1')).times.A,refresh.labels[0].updated)
- assert.equal(refresh.labels[0].plat,9)
- assert.equal(refresh.labels[1].plat,7)
- assert.equal(refresh.labels[2].plat,9)
- assert.deepEqual(JSON.parse(store.get('rewardPrices.v1')).prices,{A:9,B:7})
-})
 test('four rewards share one row and duplicate Forma slots remain independently selectable',()=>{
  const nodes={},store=new Map()
  const element=()=>({children:[],append(...els){this.children.push(...els)},replaceChildren(...els){this.children=els}})
@@ -230,4 +193,37 @@ test('four rewards share one row and duplicate Forma slots remain independently 
  assert.doesNotMatch(tags()[2].className,/chosen/)
  tags()[3].onclick()
  assert.equal(pick(),null)
+})
+
+test('historical reward snapshot prices stay immutable after subsequent market updates',async()=>{
+ const store=new Map()
+ let ducatsPrice=20
+ const wmItems={id_a:['甲','Item A','item_a']}
+ const rewardCatalog={A:{slug:'item_a',ducats:45}}
+ const nodes={}
+ const el=()=>({style:{},append(){},replaceChildren(){}})
+ const ctx=vm.createContext({
+  wmItems,rewardCatalog,
+  $:id=>nodes[id]??=el(),document:{createElement:el},
+  localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
+  window:{__TAURI__:{core:{invoke:async(cmd,args)=>{
+   if(cmd==='market_cache_load')return {ok:true,metadata:{},estimates:{version:1,items:{}}}
+   if(cmd==='market_cache_save')return {ok:true}
+   if(cmd==='market_fetch_batch'&&args.source==='ducats'){
+    return {ok:true,fetchedAt:Date.now(),body:JSON.stringify({payload:{previous_day:[{item:'id_a',datetime:new Date().toISOString(),median:ducatsPrice,volume:20}]}})}
+   }
+   return {ok:false,status:404}
+  }}}}
+ })
+ for(const file of ['reward-book',...priceDeps])vm.runInContext(fs.readFileSync(path.join(root,'ui',file+'.js'),'utf8'),ctx)
+ await new Promise(resolve=>setTimeout(resolve,20))
+ const pick=ctx.window.recordRound([{name:'A',displayName:'甲'}])
+ pick(0)
+ assert.equal(nodes.roundPlat.textContent,'20')
+ ducatsPrice=30
+ await ctx.window.marketQuotes.refresh({force:true})
+ assert.equal(ctx.window.rewardPrices.A,30)
+ // Historical round must still report the price recorded at drop time (20).
+ assert.equal(JSON.parse(store.get('relicRounds.v1'))[0].priceSnapshots[0].price,20)
+ assert.equal(nodes.roundPlat.textContent,'20')
 })

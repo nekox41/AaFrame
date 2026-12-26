@@ -49,10 +49,12 @@ function dashboard(){
  world.detail=null
  $('page').innerHTML=`<div class="bar worldHead"><h2>开放世界</h2><span id="feed"></span><button id="sync">↻ 刷新</button></div>
  <div class="cycles">${regions.map((name,i)=>`<button class="cycle" data-region="${i}"><span>${planets[i]} · ${name}</span><b></b><time></time><i></i><small></small></button>`).join('')}</div>
+ <article id="fissures"></article>
  <div class="worldGrid"><article id="bounties"><div id="sections"></div><div id="subtabs"></div><div id="jobs"></div></article>
  <div><article id="circuit"><div class="bar"><h2>本周回廊</h2><em id="weekly"></em></div><div id="choices"></div></article>
  <article class="todo" id="todo"></article></div></div>
  `
+ fissures.mount()
  mountTasks()
  $('sync').onclick=refreshWorld
  document.querySelectorAll('.cycle').forEach(b=>b.onclick=()=>{
@@ -79,6 +81,7 @@ function renderWorld(){
   el.style.setProperty('--remaining',phase?Math.min(100,phase[2]/phase[3]*100)+'%':'0%')
   el.setAttribute('aria-pressed',world.section===0&&i<3&&i===world.tab)
  })
+ fissures.render(now)
  updateTasks(now)
  renderActivities(groups,cycles,now)
  $('weekly').textContent=week?duration(stamp(week.Expiry)-now)+' 后重置':''
@@ -92,8 +95,7 @@ function renderWorld(){
  }).join(''):`<p>${empty}</p>`
 }
 setInterval(()=>{
- if(!document.getElementById('feed'))return
- renderWorld()
+ if(document.getElementById('feed'))renderWorld()
  if(Date.now()-world.last>=60000)refreshWorld()
 },1000)
 

@@ -40,6 +40,8 @@ pub async fn wm_account(
     password: Option<String>,
     slug: Option<String>,
     change: Option<Value>,
+    force: Option<bool>,
+    pause: Option<bool>,
 ) -> Result<Value, String> {
     if window.label() != "main"
         || !matches!(
@@ -57,7 +59,8 @@ pub async fn wm_account(
                 | "book"
                 | "history"
                 | "pin" | "edit"
-                | "delete"
+                | "delete" | "rivenItems" | "rivenAttrs" | "rivenSearch" | "rivenMine"
+                | "rivenCreate" | "rivenUpdate" | "rivenClose"
         )
     {
         return Err("请求无效".into());
@@ -69,12 +72,13 @@ pub async fn wm_account(
         }
         if matches!(
             action.as_str(),
-            "login" | "orders" | "recent" | "book" | "history" | "pin" | "edit" | "delete"
+            "login" | "orders" | "recent" | "book" | "history" | "pin" | "edit" | "delete" | "rivenItems" | "rivenAttrs" | "rivenSearch" | "rivenMine"
+                | "rivenCreate" | "rivenUpdate" | "rivenClose"
         ) {
             crate::prices::wait_wm()?;
         }
         let input =
-            json!({"action":action,"email":email,"password":password,"slug":slug,"change":change});
+            json!({"action":action,"email":email,"password":password,"slug":slug,"change":change,"force":force,"pause":pause});
         let result = exchange(worker.as_mut().unwrap(), &input);
         if result.is_err() {
             if let Some(mut child) = worker.take() {

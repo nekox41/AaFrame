@@ -10,7 +10,7 @@ const stockGrid=(()=>{
   const tab=part?'Prime 部件':({frames:'战甲',weapons:'武器',relics:'遗物',misc:'资源'})[item.category]||'其他'
   const built=part&&!catalog[name]&&catalog[name+' Blueprint']
   const reward=part?(catalog[name]||catalog[item.name]):null
-  return {...item,name,label:reward?.zh||built?.zh?.replace(/\s*蓝图$/,'')||label,tab,img,group:tab==='武器'&&!weapons.includes(group)?'其他':group,ducats:reward?.ducats}
+  return {...item,original:item.name,name,label:reward?.zh||built?.zh?.replace(/\s*蓝图$/,'')||label,tab,img,group:tab==='武器'&&!weapons.includes(group)?'其他':group,ducats:reward?.ducats}
  }
  function inventory(items,data,catalog,gear){
   const list=items.map(x=>classify(x,data,catalog))
@@ -86,7 +86,7 @@ const stockGrid=(()=>{
    $('stockOwned').hidden=pending
    const q=state.query.trim().toLowerCase()
    const list=all.filter(x=>(pending||state.ownership==='全部物品'||(state.ownership==='已拥有')===(x.count>0))&&(state.tab==='全部'||x.tab===state.tab)&&(state.group==='全部'||x.group===state.group)&&
-    [x.name,x.label,x.group,categories[x.category]].join(' ').toLowerCase().includes(q))
+    [x.original,x.name,x.label,x.group,categories[x.category]].join(' ').toLowerCase().includes(q))
    list.sort((a,b)=>(state.sort==='名称'?0:(a.count-b.count)*(state.sort==='数量从高到低'?-1:1))||a.label.localeCompare(b.label,'zh-CN',{numeric:true}))
    const grid=$('stockGrid')
    $('stockTotal').textContent=list.length+' 项'
@@ -103,13 +103,16 @@ const stockGrid=(()=>{
    $('stockPrev').disabled=state.page===1
    $('stockNext').disabled=state.page===pages
    $('stockGrid').innerHTML=list.slice(size*(state.page-1),size*state.page).map(x=>{
-    const price=window.rewardPrices?.[x.name]
-    const info=isFoundry?[categories[x.category],x.seconds?duration(x.seconds):x.group].filter(Boolean).join(' · '):x.tab==='Prime 部件'?[price?price+' 白金':'',x.ducats?x.ducats+' 杜卡德':''].filter(Boolean).join(' · '):''
+    const estInfo=window.marketQuotes?.getEstimateInfo?.(x.name)
+    const price=estInfo?estInfo.price:window.rewardPrices?.[x.name]
+    const quote=window.quoteInfo?.(x.name)
+    const tipMeta=estInfo?.sourceLabel?[estInfo.sourceLabel,estInfo.basisLabel].filter(Boolean).join(' · '):quote?.history
+    const info=isFoundry?[categories[x.category],x.seconds?duration(x.seconds):x.group].filter(Boolean).join(' · '):x.tab==='Prime 部件'?[price?price+' 白金':'—',x.ducats?x.ducats+' 杜卡德':''].filter(Boolean).join(' · '):''
     const picture=x.img?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="https://cdn.warframestat.us/img/'+encodeURIComponent(x.img)+'">':''
     const eligible=!isFoundry&&['战甲','武器'].includes(x.tab)
     const action=eligible?(planningData.recipes[planningData.gear[x.name]]?
      '<button class="planAdd" title="添加或移出铸造规划" data-plan="'+safe(x.name)+'" aria-label="铸造规划 '+safe(x.label)+'" aria-pressed="'+planner.targets.has(x.name)+'">'+(planner.targets.has(x.name)?'✓':'＋')+'</button>':'<span class="noRecipe">无配方</span>'):''
-    return '<article class="stockTile'+(x.count?'':' missing')+'" title="'+safe(x.name)+'">'+action+'<div class="stockArt">'+icon(({战甲:1,武器:9,遗物:5,资源:4,'Prime 部件':6})[x.tab]||1)+picture+'</div><b>'+safe(x.label)+'</b><div><strong>'+Number(x.count).toLocaleString()+'</strong> '+(x.category==='crafting'?'制作中':x.count?'已拥有':'未拥有')+'</div><small>'+safe(info||x.group||categories[x.category])+'</small></article>'
+    return '<article class="stockTile'+(x.count?'':' missing')+'" title="'+safe([x.name,tipMeta].filter(Boolean).join(' · '))+'">'+action+'<div class="stockArt">'+icon(({战甲:1,武器:9,遗物:5,资源:4,'Prime 部件':6})[x.tab]||1)+picture+'</div><b>'+safe(x.label)+'</b><div><strong>'+Number(x.count).toLocaleString()+'</strong> '+(x.category==='crafting'?'制作中':x.count?'已拥有':'未拥有')+'</div><small>'+safe(info||x.group||categories[x.category])+'</small></article>'
    }).join('')
   }
   $('stockGrid').addEventListener('load',e=>e.target.parentElement.classList.add('loaded'),true)
@@ -124,7 +127,17 @@ const stockGrid=(()=>{
   }
   function reset(){state.page=1;draw()}
   $('stockQuery').value=state.query
-  $('stockQuery').oninput=e=>{state.query=e.target.value;reset()}
+  function setInventoryQuery(value,global=false){
+   if(global){
+    state.tab=state.group='全部'
+    $('stockOwned').value=state.ownership='全部物品'
+   }
+   $('stockQuery').value=state.query=value
+   reset()
+  }
+  $('stockQuery').oninput=e=>setInventoryQuery(e.target.value)
+  $('stockQuery').setInventoryQuery=setInventoryQuery
+  window.refreshStockPrices=()=>{if($('stockGrid')===grid)draw()}
   $('stockOwned').value=state.ownership
   $('stockOwned').onchange=e=>{state.ownership=e.target.value;reset()}
   $('stockSort').value=state.sort

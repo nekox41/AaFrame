@@ -1,0 +1,153 @@
+"""Offline Windows UI regression. Run with Python Playwright and installed Edge."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ui = Path(__file__).resolve().parents[1] / 'ui'
+bridge = """
+window.listeners={}
+window.__TAURI__={
+ event:{listen:(name,fn)=>listeners[name]=fn},
+ core:{invoke:async(cmd,args)=>{
+  if(cmd==='wm_price')throw Error('wm_price should not be called')
+  if(cmd==='market_cache_load'){
+   try{return JSON.parse(localStorage.getItem('__mockMarketCache'))||{ok:true,metadata:{},estimates:{version:1,items:{}}}}
+   catch{return {ok:true,metadata:{},estimates:{version:1,items:{}}}}
+  }
+  if(cmd==='market_cache_save'){
+   localStorage.setItem('__mockMarketCache',JSON.stringify({ok:true,metadata:args.metadata,estimates:args.estimates}))
+   return {ok:true}
+  }
+  if(cmd==='market_fetch_batch'){
+   if(window.offline)return {ok:false,status:0,error:'offline'}
+   if(!window.ready)return new Promise(resolve=>window.resumePrice=resolve)
+   if(args.source==='ducats')return {ok:true,fetchedAt:Date.now(),body:JSON.stringify({payload:{previous_day:[{item:'54a73e65e779893a797fff50',datetime:new Date().toISOString(),median:8,volume:20}]}})}
+   return {ok:false,status:404}
+  }
+  if(cmd==='inventory')return {saved:false}
+  if(cmd==='recognize')return new Promise((resolve,reject)=>Object.assign(window,{resolve,reject}))
+  if(cmd==='model_status')return {worker:{state:'ready'}}
+  return {}
+ }}
+}
+"""
+with sync_playwright() as p:
+    browser = p.chromium.launch(channel='msedge', headless=True)
+    page = browser.new_page(viewport={'width':850,'height':590})
+    page.set_default_timeout(3500)
+    page.route('https://**/*', lambda route: route.abort())
+    page.add_init_script(bridge)
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto((ui/'index.html').as_uri())
+    key = page.keyboard.press
+    query = page.locator('#search')
+    def search(text):
+        key('Control+k')
+        query.fill(text)
+    search('库存')
+    key('Enter')
+    assert page.is_visible('#stockFile')
+    page.click('#stockFile')
+    assert page.is_disabled('#riskAccepted') and page.is_disabled('#chooseStock')
+    key('Escape')
+    page.evaluate('go(6)')
+    assert page.inner_text('#roundState') == '未触发'
+    page.evaluate('void listeners.reward({payload:1})')
+    assert '识别中' in page.inner_text('#roundState')
+    page.evaluate("reject('截图不可用')")
+    page.evaluate('go(0);go(6)')
+    assert '截图不可用 · 不计入记录' in page.inner_text('#roundState')
+    assert page.locator('#roundList tr').count() == 0
+    page.click('#roundDiag')
+    assert page.is_visible('#modelDialog')
+    key('Escape')
+    page.evaluate('void listeners.reward({payload:2})')
+    page.evaluate("resolve({replacements:['A','B','C','D']})")
+    assert '识别成功' in page.inner_text('#roundState')
+    assert page.locator('#roundList tr').count() == 1
+
+    def check_filters():
+        for width,height in ((850,590),(1280,840)):
+            page.set_viewport_size({'width':width,'height':height})
+            for theme in ('light','dark'):
+                page.evaluate('applyTheme',theme)
+                assert page.evaluate("""() => ['rewardSearch','gradeFilter','typeFilter','pickFilter','currency','lowPrice','highPrice'].every(id=>{
+                 const el=$(id),r=el.getBoundingClientRect()
+                 return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el
+                })""")
+                assert page.locator('#roundList tr').first.bounding_box()['y'] < height
+    check_filters()
+    page.evaluate('window.offline=true;resumePrice({ok:false,status:0,error:"offline"})')
+    page.wait_for_function("document.getElementById('dockState').textContent.includes('失败')||document.getElementById('dockState').textContent.includes('异常')")
+    check_filters()
+    page.click('#priceDock')
+    page.evaluate('window.offline=false;window.ready=true')
+    page.click('#priceOffline')
+    page.wait_for_function("document.getElementById('dockState').textContent.includes('已缓存')")
+    check_filters()
+    page.reload()
+    page.evaluate('go(6)')
+    page.wait_for_function("document.getElementById('dockState').textContent.includes('已缓存')")
+    check_filters()
+    page.evaluate("acceptStock({source:'手动导入',updated:1000,items:[{category:'misc',name:'测试资源',count:7}]})")
+    assert '手动导入' in page.inner_text('#stockStatus')
+    assert '1970' in page.get_attribute('#stockStatus','title')
+    page.evaluate("acceptStock({...stock.snapshot,source:'游戏内存'})")
+    assert '游戏内存' in page.inner_text('#stockStatus')
+    page.focus('#theme')
+    search('规划')
+    key('ArrowUp')
+    assert query.get_attribute('aria-activedescendant') == 'search-option-2'
+    key('ArrowDown')
+    key('ArrowDown')
+    assert page.inner_text('#results [aria-selected=true]') == '遗物规划'
+    key('Enter')
+    assert page.inner_text('#title') == '遗物规划'
+    assert page.evaluate("document.activeElement.id") == 'theme'
+    search('规划')
+    key('ArrowDown')
+    query.fill('不存在的功能')
+    key('ArrowDown')
+    key('Enter')
+    assert not query.get_attribute('aria-activedescendant')
+    query.fill('规划')
+    assert query.get_attribute('aria-activedescendant') == 'search-option-0'
+    key('Escape')
+    assert page.is_hidden('#results') and page.evaluate("document.activeElement.id") == 'theme'
+    for old,new in [('紫卡管理','我的紫卡'),('配装与 MOD','MOD 与赋能库存')]:
+        for name in [old,new]:
+            search(name)
+            key('Enter')
+            assert page.inner_text('#title') == new
+            assert new in page.inner_text('#stockEmpty')
+    search('测试资')
+    page.click('[data-stock-result]')
+    assert page.input_value('#stockQuery') == '测试资源'
+    assert '测试资源' in page.inner_text('#stockGrid')
+    page.evaluate('go(7)')
+    market = page.locator('#wmFind')
+    market.fill('prime')
+    key('ArrowDown')
+    assert page.locator('#wmHits button').nth(1).evaluate("el=>el.classList.contains('focus')")
+    key('Escape')
+    assert page.is_hidden('#wmHits')
+    page.goto((ui/'overlay.html').as_uri())
+    for width in (740,972,1296):
+        page.set_viewport_size({'width':width,'height':156})
+        for goal in ('plat','ducats'):
+            page.evaluate("""goal=>{
+             localStorage.rewardGoal=goal
+             listeners.cards({payload:{id:1,labels:['甲','乙'.repeat(45),'丙','丁'].map((title,i)=>({
+              reward:true,title,grade:['金','银','铜','银'][i],plat:[92,3,92,null][i],ducats:[45,100,15,15][i],
+              bestPlat:i===0||i===2,tiePlat:true,bestDucats:i===1
+             }))}})
+            }""",goal)
+            assert page.locator('strong').all_text_contents() == ['甲','乙'*45,'丙','丁']
+            assert page.locator('.metric:first-child b').first.inner_text() == ('92' if goal=='plat' else '45')
+            assert page.evaluate("""new Set(Array.from(document.querySelectorAll('.metric:first-child b'),b=>b.getBoundingClientRect().y)).size===1""")
+            body = page.inner_text('body')
+            assert all(s in body for s in ['白金并列最高','杜卡德最高','—'])
+            assert '暂无报价' not in body
+    assert not errors, errors
+    browser.close()
+    print('Offline UI regression passed')

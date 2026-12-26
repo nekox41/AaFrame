@@ -42,8 +42,9 @@ function session(request=fetch,Socket=WS,vault,market){
   token='';user='';status='';retryAt=0;platform='pc'
   const old=socket;socket=null;old?.terminate()
  }
- async function handle({action,email,password,slug,change}){
-  if(['recent','book','history','feed'].includes(action))return market({action,slug})
+ async function handle({action,email,password,slug,change,force,pause}){
+  if(action.startsWith('riven'))return market({action,change,force},{user,token,platform})
+  if(['recent','book','history','feed'].includes(action))return market({action,slug,force,pause})
   if(action==='restore'){
    if(!token){
     let saved

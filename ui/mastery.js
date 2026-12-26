@@ -119,7 +119,7 @@ function renderMastery(doc){
    const art=['frames','weapons','companions','misc'].map(c=>stockData[c+'|'+x.name]).find(Boolean)
    const star=favorites.has(x.id)
    const info=x.has?'已持有':x.ready?'部件齐全':x.missing.length?'缺 '+sum(x.missing,m=>m.need)+' 件':'未持有'
-   const parts=x.missing.map(m=>`<span>${safe(rewardCatalog[m.part]?.zh||m.part)} × ${m.need}${mode===2?' · '+window.rewardPrices[m.part]+' 白金':mode===1?' · '+m.relics.map(r=>safe(r.name)+' × '+r.n).join('、'):''}</span>`).join('')
+   const parts=x.missing.map(m=>{const p=window.marketQuotes?.getEstimate?.(m.part)??window.rewardPrices?.[m.part];return `<span>${safe(rewardCatalog[m.part]?.zh||m.part)} × ${m.need}${mode===2?' · '+(p!=null?p+' 白金':'暂无行情'):mode===1?' · '+m.relics.map(r=>safe(r.name)+' × '+r.n).join('、'):''}</span>`}).join('')
    return `<div class="mrItem" data-index="${x.i}"><button class="link" aria-label="收藏 ${safe(x.zh)}" aria-pressed="${star}">${star?'★':'☆'}</button>
 ${planner.image({img:art?.[3]})}
    <div><b>${safe(x.zh)}</b><small>${x.group} · MR ${x.mr} · ${info}</small></div>

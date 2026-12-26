@@ -40,6 +40,7 @@ const rewardBook=(()=>{
   }
   function render(){
    const {seen,chosen}=summarize(rounds)
+   $('pendingRounds').textContent='待确认 '+(rounds.length-chosen)
    $('roundStats').textContent=rounds.length+' 轮　·　'+seen+' 个候选　·　已选 '+chosen+'　·　待确认 '+(rounds.length-chosen)
    const controls=['rewardSearch','gradeFilter','typeFilter','pickFilter','lowPrice','highPrice']
    const [q,g,t,p,min,max]=controls.map(id=>$(id).value||'')
@@ -48,9 +49,10 @@ const rewardBook=(()=>{
     const meta=byName.get(r.keys?.[i])||byName.get(name)||{}
     const forma=/forma|福马/i.test(name)
     const grade=forma?'Forma':r.grades?.[i]||meta.grade||'待定'
-    const plat=r.prices?.[i]??r.market?.[i]??window.rewardPrices?.[meta.key]??null
+    const snap=r.priceSnapshots?.[i]
+    const plat=snap?.price??r.prices?.[i]??(r.market?r.market[i]:null)??null
     const units=forma&&/2\s*[x×]|[x×]\s*2/i.test(name)?2:1
-    entries.push({r,i,name,grade,units,type:meta.type||'其他',ducats:forma?null:meta.ducats,plat,selected:r.pick===i,num:rounds.length-index})
+    entries.push({r,i,name,grade,units,type:meta.type||'其他',ducats:forma?null:meta.ducats,plat,snap,selected:r.pick===i,num:rounds.length-index})
    }))
    const selected=entries.filter(e=>e.selected&&e.grade!=='Forma')
    for(const [id,field] of [['roundPlat','plat'],['roundDucats','ducats']]){
@@ -101,7 +103,13 @@ const rewardBook=(()=>{
      b.setAttribute?.('aria-pressed',String(e.selected))
      b.setAttribute?.('aria-label',b.title+' · '+e.name)
      const title=node('span',(e.selected?'✓ ':'')+e.name)
-     const value=[e.plat!=null?e.plat+' 白金':'',e.ducats!=null?e.ducats+' 杜卡德':''].filter(Boolean).join(' · ')
+     const quote=r.quotes?.[e.i]
+     const snapInfo=e.snap
+     if(snapInfo?.priceSource)b.title+=' · '+snapInfo.priceSource+(snapInfo.priceBasis?' ('+snapInfo.priceBasis+')':'')
+     const obs=snapInfo?.observedAt||quote?.updated
+     if(obs)b.title+=' · 行情 '+new Date(obs).toLocaleString('zh-CN')
+     if(quote?.history)b.title+=' · '+quote.history
+     const value=[e.plat!=null?e.plat+' 白金':e.grade==='Forma'?'':'— 白金',e.ducats!=null?e.ducats+' 杜卡德':''].filter(Boolean).join(' · ')
      b.append(title,node('small',value||(e.grade==='Forma'?'不可交易':e.type)))
      b.onclick=()=>{
       r.pick=e.selected&&!r.inferred?null:e.i
@@ -122,6 +130,12 @@ const rewardBook=(()=>{
    for(const id of ['rewardSearch','gradeFilter','typeFilter','pickFilter','lowPrice','highPrice'])$(id).value=''
    $('currency').value='杜卡德';resetPage()
   }
+  $('pendingRounds').onclick=()=>{
+   $('resetRewards').onclick()
+   $('pickFilter').value='待确认'
+   resetPage()
+   $('roundList').scrollIntoView({block:'nearest'})
+  }
   window.refreshRewards=render
   function turn(delta){
    page+=delta
@@ -132,20 +146,24 @@ const rewardBook=(()=>{
   $('roundPrev').onclick=()=>turn(-1)
   $('roundNext').onclick=()=>turn(1)
   if(!readable)$('roundWarning').textContent='无法读取本机奖励记录。'
+  window.marketQuotes?.updatePersonalHeat?.(rounds)
   render()
   return items=>{
    page=1
-   rounds.unshift({time:Date.now(),keys:items.map(x=>x.name),market:items.map(x=>window.rewardPrices?.[x.name]??null),names:items.map(x=>x.displayName),pick:null})
+   const priceSnapshots=items.map(x=>{
+    const info=window.marketQuotes?.getEstimateInfo?.(x.name)
+    if(info)return {price:info.price??null,priceSource:info.source??null,priceBasis:info.basis??null,observedAt:info.observedAt||0}
+    const p=window.rewardPrices?.[x.name]??null
+    return {price:p,priceSource:p!=null?'cache':null,priceBasis:null,observedAt:window.rewardPriceTimes?.[x.name]||0}
+   })
+   rounds.unshift({time:Date.now(),keys:items.map(x=>x.name),quotes:items.map(x=>window.quoteInfo?.(x.name)),market:priceSnapshots.map(s=>s.price),priceSnapshots,names:items.map(x=>x.displayName),pick:null})
    const round=rounds[0]
+   window.marketQuotes?.updatePersonalHeat?.(rounds)
    save()
    const applyPick=index=>{
     if(round.manual||!Number.isInteger(index)||index<0||index>=round.names.length)return
     round.pick=index
     round.inferred=true
-    save()
-   }
-   applyPick.updatePrices=()=>{
-    round.market=round.keys.map((name,i)=>window.rewardPrices?.[name]??round.market[i])
     save()
    }
    return applyPick

@@ -1,5 +1,16 @@
+function nextSearchIndex(index,key,length){
+ return (index+(key==='ArrowDown'?1:-1)+length)%length
+}
 const wmHome=(()=>{
- const read=(action,slug)=>window.__TAURI__.core.invoke('wm_account',{action,slug}).catch(()=>({error:'WM 服务不可用'}))
+ const read=(action,slug,force=false,pause=false)=>window.__TAURI__.core.invoke('wm_account',{action,slug,force,pause}).catch(()=>({error:'WM 服务不可用'}))
+ const inflight=new Map()
+ function readCoalesced(action,slug,force=false){
+  const key=action+'|'+slug
+  if(!force&&inflight.has(key))return inflight.get(key)
+  const p=read(action,slug,force).finally(()=>{if(inflight.get(key)===p)inflight.delete(key)})
+  inflight.set(key,p)
+  return p
+ }
  const normal=s=>s.toLowerCase().replace(/[\s_·-]/g,'')
  const index=Object.entries(wmItems).map(([id,[zh,en]])=>[id,normal(zh),normal(en)])
  const thumb=id=>{
@@ -64,7 +75,7 @@ const wmHome=(()=>{
    if(!['ArrowDown','ArrowUp'].includes(e.key))return
    e.preventDefault()
    hits.children[cursor].classList.remove('focus')
-   cursor=(cursor+(e.key==='ArrowDown'?1:-1)+ids.length)%ids.length
+   cursor=nextSearchIndex(cursor,e.key,ids.length)
    hits.children[cursor].classList.add('focus');hits.children[cursor].scrollIntoView({block:'nearest'})
   }
   hits.onclick=$('wmContent').onclick=e=>{
@@ -108,13 +119,27 @@ const wmHome=(()=>{
   paint(feed);pull()
  }
  async function pull(){
-  if(!$('wmLive')||pulling||document.hidden)return
+  if(pulling)return
+  const shouldPause=typeof document!=='undefined'&&document.hidden&&typeof current!=='undefined'&&current!==7
+  if(shouldPause){
+   read('feed',null,false,true).catch(()=>{})
+   return
+  }
+  if(!$('wmLive'))return
   pulling=true
   try{
    const event=await read('feed')
    live=event.live
+   if(event.activity)window.marketQuotes?.recordActivity?.(event.activity)
    let changed=!!event.rows?.length
-   if(changed)merge(event.rows)
+   if(changed){
+    merge(event.rows)
+    // Mark currently open item tab book cache for revalidation (never 1-HTTP-per-WS-message).
+    if(active&&tabs.has(active)){
+     const hit=event.rows.some(r=>r?.itemId===active)
+     if(hit&&tabs.get(active).cache.book)tabs.get(active).cache.book.needsRevalidation=true
+    }
+   }
    if(Date.now()-last>60000){
     last=Date.now()
     const result=await read('recent')
@@ -147,12 +172,27 @@ const wmHome=(()=>{
    $('wmBook').setAttribute('aria-pressed',action==='book')
    $('wmHistory').setAttribute('aria-pressed',action==='history')
    panel.innerHTML='<p>正在读取…</p>'
-   const result=!force&&cache[action]?.expires>Date.now()?cache[action]:await read(action,slug)
+   const ttl=action==='book'?25000:24*3600000
+   const cached=cache[action]
+   const valid=!force&&cached&&cached.expires>Date.now()&&!cached.needsRevalidation
+   const result=valid?cached:await readCoalesced(action,slug,force)
    if(!panel.isConnected||turn!==seq)return
-   if(result.error){panel.textContent=result.error;return}
-   if(!result.expires)result.expires=Date.now()+(action==='book'?30000:300000)
+   if(result.error){
+    if(cached?.rows){panel.textContent=result.error+'（保留上次结果）';return}
+    panel.textContent=result.error;return
+   }
+   if(!valid){result.expires=Date.now()+ttl;result.needsRevalidation=false}
    cache[action]=result
    if(action==='book'){
+    // Update isolated live quote store (never touches statistical estimates).
+    const sells=wmOrders.quotes(result.rows,'sell').filter(o=>wmOrders.online(o))
+    const buys=wmOrders.quotes(result.rows,'buy').filter(o=>wmOrders.online(o))
+    window.marketQuotes?.setLiveQuote?.(id,{
+     lowestSell:sells.length?sells[0].platinum:null,
+     highestBuy:buys.length?buys[0].platinum:null,
+     verifiedAt:Date.now(),
+     status:result.rows.length?'ok':'empty'
+    })
     panel.innerHTML=tools()
     panel.onchange=null
     for(const id of ['wmOnline','wmLow','wmHigh'])$(id).value=tab[id]||''

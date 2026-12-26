@@ -374,6 +374,37 @@ fn detect_reward_event() {
         b"ProjectionRewardChoice.lua: open\nOther: Got rewards"
     ));
 }
+#[derive(Debug, PartialEq)]
+enum RewardEvent {
+    Open,
+    Close,
+}
+
+fn reward_events(bytes: &[u8]) -> impl Iterator<Item = RewardEvent> + '_ {
+    bytes.split(|b| *b == b'\n').filter_map(|line| {
+        if selection::ended(line) {
+            Some(RewardEvent::Close)
+        } else if reward_line(line) {
+            Some(RewardEvent::Open)
+        } else {
+            None
+        }
+    })
+}
+
+#[test]
+fn reward_events_follow_log_order() {
+    use RewardEvent::*;
+    let open = "ProjectionRewardChoice.lua: Got rewards";
+    let close = "Relic timer closed";
+    for (batch, expected) in [
+        (format!("{close}\r\nother\n{open}"), [Close, Open]),
+        (format!("{open}\n{close}"), [Open, Close]),
+    ] {
+        assert_eq!(reward_events(batch.as_bytes()).collect::<Vec<_>>(), expected);
+    }
+}
+
 static AUTO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static LAST_HIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 fn monitor_cards(app: tauri::AppHandle) {
@@ -394,6 +425,7 @@ fn monitor_cards(app: tauri::AppHandle) {
 }
 mod prices;
 mod market;
+mod market_cache;
 fn watch(app: tauri::AppHandle) {
     let path =
         PathBuf::from(env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Warframe/EE.log");
@@ -439,21 +471,19 @@ fn watch(app: tauri::AppHandle) {
             start + n as u64
         });
         if let Some(i) = tail.iter().rposition(|b| *b == 10) {
-            let closed = selection::ended(&tail[..i]);
-            if closed {
-                selection::close();
-            }
-            if !closed && reward_line(&tail[..i]) {
-                trace("ee_got_rewards");
-                if now_ms().saturating_sub(LAST_HIT.load(std::sync::atomic::Ordering::Relaxed))
-                    >= 18000
-                    && {
+            for event in reward_events(&tail[..i]) {
+                match event {
+                    RewardEvent::Close => selection::close(),
+                    RewardEvent::Open => {
+                        trace("ee_got_rewards");
                         let t = now_ms();
-                        selection::begin(t);
-                        app.emit("reward", t).is_err()
+                        if t.saturating_sub(LAST_HIT.load(std::sync::atomic::Ordering::Relaxed)) >= 18000 {
+                            selection::begin(t);
+                            if app.emit("reward", t).is_err() {
+                                trace("emit_failed");
+                            }
+                        }
                     }
-                {
-                    trace("emit_failed");
                 }
             }
             tail.drain(..=i);
@@ -496,14 +526,84 @@ fn overlay(app: tauri::AppHandle, labels: Vec<Value>) -> Result<u64, String> {
     });
     Ok(id)
 }
+use std::sync::atomic::{AtomicBool, Ordering};
+static QUITTING: AtomicBool = AtomicBool::new(false);
+
+fn restore_main(app: &tauri::AppHandle) {
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.unminimize();
+        let _ = main.show();
+        let _ = main.set_focus();
+    }
+}
+
+#[tauri::command]
+fn send_notification(window: tauri::Window, title: String, body: String) -> Result<(), String> {
+    use windows::{core::HSTRING, Data::Xml::Dom::XmlDocument, UI::Notifications::*};
+    if window.label() != "main" || title.is_empty() || title.len()>300 || body.len()>2000 {
+        return Err("通知内容无效".into());
+    }
+    // The portable build has no installer to register its notification sender.
+    static REGISTERED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    if REGISTERED.get().is_none() {
+        let system = env::var_os("SystemRoot").ok_or("缺少系统目录")?;
+        let status = Command::new(PathBuf::from(system).join("System32/reg.exe"))
+            .args(["add", r"HKCU\Software\Classes\AppUserModelId\com.nekox41.aa",
+                "/v", "DisplayName", "/t", "REG_SZ", "/d", "Aa的WF助手", "/f"])
+            .creation_flags(0x08000000)
+            .output().map_err(|_| "无法注册通知来源")?;
+        if !status.status.success() { return Err("无法注册通知来源".into()); }
+        let _ = REGISTERED.set(());
+    }
+    let escape = |s: String| s.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;");
+    let xml=format!("<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",escape(title),escape(body));
+    let show=|| -> windows::core::Result<()> {
+        let doc=XmlDocument::new()?;
+        doc.LoadXml(&HSTRING::from(xml))?;
+        let notifier=ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from("com.nekox41.aa"))?;
+        notifier.Show(&ToastNotification::CreateToastNotification(&doc)?)
+    };
+    show().map_err(|_|"系统通知不可用，请检查 Windows 通知设置".into())
+}
+
 fn main() {
+    use tauri::{menu::{Menu,MenuItem},tray::{TrayIconBuilder,TrayIconEvent,MouseButton,MouseButtonState}};
     tauri::Builder::default()
         .on_window_event(|window, event| {
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-                window.app_handle().exit(0)
+            if window.label() == "main" && !QUITTING.load(Ordering::SeqCst) {
+                if let tauri::WindowEvent::CloseRequested {api,..}=event {
+                    api.prevent_close();
+                    let _=window.hide();
+                }
             }
         })
         .setup(|app| {
+            let show=MenuItem::with_id(app,"show","显示主窗口",true,None::<&str>)?;
+            let quit=MenuItem::with_id(app,"quit","退出",true,None::<&str>)?;
+            let menu=Menu::with_items(app,&[&show,&quit])?;
+            TrayIconBuilder::new()
+                .icon(app.default_window_icon().ok_or("缺少应用图标")?.clone())
+                .tooltip("Aa的WF助手").menu(&menu).show_menu_on_left_click(false)
+                .on_menu_event(|app,e| match e.id.as_ref() {
+                    "show"=>restore_main(app),
+                    "quit"=>{
+                        QUITTING.store(true,Ordering::SeqCst);
+                        if let Some(w)=app.get_webview_window("rewards"){let _=w.hide();}
+                        app.exit(0);
+                    },
+                    _=>()
+                })
+                .on_tray_icon_event(|tray,e| {
+                    if matches!(e,TrayIconEvent::Click{button:MouseButton::Left,button_state:MouseButtonState::Up,..}
+                        |TrayIconEvent::DoubleClick{button:MouseButton::Left,..}) {
+                        restore_main(tray.app_handle());
+                    }
+                }).build(app)?;
+            let clock=app.handle().clone();
+            std::thread::spawn(move || while !QUITTING.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_secs(5));
+                let _=clock.emit("background-tick",());
+            });
             let handle = app.handle().clone();
             let live = handle.clone();
             std::thread::spawn(move || realtime::run(live));
@@ -513,9 +613,13 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            send_notification,
             refresh_overlay,
             prices::wm_price,
             market::wm_account,
+            market_cache::market_cache_load,
+            market_cache::market_cache_save,
+            market_cache::market_fetch_batch,
             selection::selection,
             reward_status,
             recognize,
@@ -543,7 +647,7 @@ async fn world_state() -> Result<Value, String> {
         let w: Value = serde_json::from_slice(&response.stdout).map_err(|_|"世界状态解析失败")?;
         let missions=w["SyndicateMissions"].as_array().ok_or("未获取到赏金列表")?;
         let selected:Vec<_>=missions.iter().filter(|m|matches!(m["Tag"].as_str(), Some("CetusSyndicate"|"SolarisSyndicate"|"EntratiSyndicate"|"HexSyndicate"|"ZarimanSyndicate"|"TauFornaxSyndicate"|"EntratiLabSyndicate"))).collect();
-        Ok(json!({"Conquests":w["Conquests"],"Time":w["Time"],"SyndicateMissions":selected,"EndlessXpSchedule":w["EndlessXpSchedule"]}))
+        Ok(json!({"ActiveMissions":w["ActiveMissions"],"VoidStorms":w["VoidStorms"],"Conquests":w["Conquests"],"Time":w["Time"],"SyndicateMissions":selected,"EndlessXpSchedule":w["EndlessXpSchedule"]}))
     }).await.map_err(|e|e.to_string())?
 }
 
