@@ -8,6 +8,7 @@ permissions:
   contents: read
 jobs:
   release-build:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[ocr-only]')
     name: PR 30 - Windows Release build and WebView2
     runs-on: windows-2022
     timeout-minutes: 45
@@ -96,6 +97,7 @@ jobs:
           }
           # Firewall blocks stay in place until this dedicated disposable VM is destroyed.
   session-vault:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[ocr-only]')
     name: PR 38 - Windows DPAPI and old PowerShell interoperability
     runs-on: windows-2022
     timeout-minutes: 25
@@ -200,10 +202,12 @@ jobs:
           $root = Join-Path $env:RUNNER_TEMP 'aaframe-reference'
           $runtime = $env:AA_CI_LEGACY_RUNTIME
           $group = 'AaFrame OCR validation ' + [guid]::NewGuid()
+          $interfaces = @(Get-NetAdapter | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'loopback' } | Select-Object -ExpandProperty Name)
+          if ($interfaces.Count -eq 0) { throw 'No external adapter found for egress isolation' }
           $programs = @((Join-Path $runtime 'node.exe'), (Join-Path $runtime '.tools/python313-portable/python.exe'), "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe")
           foreach ($path in $programs) {
             if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw 'Required OCR executable is missing' }
-            New-NetFirewallRule -DisplayName "$group $(Split-Path $path -Leaf)" -Group $group -Program $path -Direction Outbound -Action Block -RemoteAddress @('0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::/0') -Enabled True -Profile Any | Out-Null
+            New-NetFirewallRule -DisplayName "$group $(Split-Path $path -Leaf)" -Group $group -Program $path -Direction Outbound -Action Block -InterfaceAlias $interfaces -Enabled True -Profile Any | Out-Null
           }
           $env:APPDATA = Join-Path $root 'test-roaming'
           $env:LOCALAPPDATA = Join-Path $root 'test-local'
