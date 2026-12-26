@@ -39,7 +39,7 @@ const RelicGuide=(()=>{
    const info=forma?null:window.marketQuotes?.getEstimateInfo?.(name)
    const plat=forma?null:(info?info.price:window.rewardPrices?.[name]??null)
    const ducats=forma?null:meta?.ducats??null
-   return {reward:true,title:displayName,grade:forma?'Forma':meta?.grade,forma,plat,ducats}
+   return {reward:true,title:displayName,grade:forma?'Forma':meta?.grade,forma,plat,referencePlat:info?.referencePrice??null,referenceObservedAt:info?.referencePrice>0?info.observedAt||0:0,ducats}
   })
   const tradeable=cards.filter(c=>!c.forma)
   const knownPlat=tradeable.filter(c=>c.plat>0)

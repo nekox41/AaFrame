@@ -106,8 +106,9 @@ const stockGrid=(()=>{
     const estInfo=window.marketQuotes?.getEstimateInfo?.(x.name)
     const price=estInfo?estInfo.price:window.rewardPrices?.[x.name]
     const quote=window.quoteInfo?.(x.name)
-    const tipMeta=estInfo?.sourceLabel?[estInfo.sourceLabel,estInfo.basisLabel].filter(Boolean).join(' · '):quote?.history
-    const info=isFoundry?[categories[x.category],x.seconds?duration(x.seconds):x.group].filter(Boolean).join(' · '):x.tab==='Prime 部件'?[price?price+' 白金':'—',x.ducats?x.ducats+' 杜卡德':''].filter(Boolean).join(' · '):''
+    const tipMeta=[quote?.history||[estInfo?.sourceLabel,estInfo?.basisLabel].filter(Boolean).join(' · '),
+      quote?.updated?'行情 '+new Date(quote.updated).toLocaleString('zh-CN'):''].filter(Boolean).join(' · ')
+    const info=isFoundry?[categories[x.category],x.seconds?duration(x.seconds):x.group].filter(Boolean).join(' · '):x.tab==='Prime 部件'?[price?price+' 白金':'— 白金',estInfo?.referencePrice>0?'旧价参考':'',x.ducats?x.ducats+' 杜卡德':''].filter(Boolean).join(' · '):''
     const picture=x.img?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="https://cdn.warframestat.us/img/'+encodeURIComponent(x.img)+'">':''
     const eligible=!isFoundry&&['战甲','武器'].includes(x.tab)
     const action=eligible?(planningData.recipes[planningData.gear[x.name]]?
