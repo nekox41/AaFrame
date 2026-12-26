@@ -76,6 +76,17 @@ class ArchiveTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Only the reviewed official ORT"):
             self.gate({"runtime/ocr-native/vcruntime140.dll": self.pe})
 
+    def test_stale_executable_pin_rejected_even_if_in_native_manifest(self):
+        import hashlib
+        p = self.repo / "scripts/native-ocr-assets.json"
+        base = json.loads(p.read_text())["files"]
+        for path in ("node.exe", "python.exe", "licenses/worker.cjs", "licenses/hidden.exe", "models/extra.dat"):
+            with self.subTest(path=path):
+                pins = base + [{"path": path, "bytes": len(self.pe), "sha256": hashlib.sha256(self.pe).hexdigest()}]
+                p.write_text(json.dumps({"files": pins}))
+                with self.assertRaises(ValueError):
+                    self.gate({"runtime/ocr-native/" + path: self.pe})
+
     def test_wrong_pe_rejected(self):
         with self.assertRaisesRegex(ValueError, "Invalid PE"):
             self.gate({"aa-warframe.exe": b"broken"})

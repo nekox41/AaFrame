@@ -53,6 +53,11 @@ def expected_files(repo):
     # must not make those binaries acceptable in the app archive.
     checked(dlls == {"runtime/ocr-native/onnxruntime.dll"},
             "Only the reviewed official ORT CPU DLL may ship in the native OCR subtree")
+    for path in native:
+        relative = path.removeprefix("runtime/ocr-native/")
+        checked(relative == "onnxruntime.dll" or relative.startswith("models/") or
+                (relative.startswith("licenses/") and relative.endswith((".txt", ".md"))),
+                "Native pin outside model, notice or ORT allowlist: " + relative)
     models = {p for p in native if p.startswith("runtime/ocr-native/models/")}
     checked(models == {"runtime/ocr-native/models/" + p for p in
                        ("det.onnx", "rec.onnx", "keys.txt", "manifest.json")},
