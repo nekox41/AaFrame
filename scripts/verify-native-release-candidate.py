@@ -47,6 +47,12 @@ def expected_files(repo, market_pin):
         name = "runtime/ocr-native/" + row["path"]
         checked(name.casefold() not in {p.casefold() for p in native}, "Duplicate native pin")
         native[name] = valid_pin(row)
+    dlls = {p for p in native if p.lower().endswith(".dll")}
+    # The official VC++ x64 redistributable is a separately installed
+    # prerequisite. A stale pin that includes privately sourced VC DLLs
+    # must not make those binaries acceptable in the app archive.
+    checked(dlls == {"runtime/ocr-native/onnxruntime.dll"},
+            "Only the reviewed official ORT CPU DLL may ship in the native OCR subtree")
     models = {p for p in native if p.startswith("runtime/ocr-native/models/")}
     checked(models == {"runtime/ocr-native/models/" + p for p in
                        ("det.onnx", "rec.onnx", "keys.txt", "manifest.json")},

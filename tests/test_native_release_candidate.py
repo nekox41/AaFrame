@@ -35,6 +35,9 @@ class ArchiveTest(unittest.TestCase):
             pins.append({"path": "models/" + name, "bytes": len(data),
                          "sha256": hashlib.sha256(data).hexdigest()})
             self.files["runtime/ocr-native/models/" + name] = data
+        pins.append({"path": "onnxruntime.dll", "bytes": len(self.pe),
+                     "sha256": hashlib.sha256(self.pe).hexdigest()})
+        self.files["runtime/ocr-native/onnxruntime.dll"] = self.pe
         (self.repo / "scripts/native-ocr-assets.json").write_text(json.dumps({"files": pins}))
         (self.repo / "scripts/market-node-assets.json").write_text(json.dumps({
             "node.exe": {"bytes": len(self.pe), "sha256": hashlib.sha256(self.pe).hexdigest()},
@@ -65,6 +68,16 @@ class ArchiveTest(unittest.TestCase):
                 self.gate({path: b"x"})
         with self.assertRaisesRegex(ValueError, "Pinned entry mismatch"):
             self.gate({"runtime/ocr-native/models/det.onnx": b"different"})
+
+    def test_rejects_stale_vc_runtime_pin(self):
+        import hashlib
+        path = self.repo / "scripts/native-ocr-assets.json"
+        pins = json.loads(path.read_text())
+        pins["files"].append({"path": "vcruntime140.dll", "bytes": len(self.pe),
+                              "sha256": hashlib.sha256(self.pe).hexdigest()})
+        path.write_text(json.dumps(pins))
+        with self.assertRaisesRegex(ValueError, "Only the reviewed official ORT"):
+            self.gate({"runtime/ocr-native/vcruntime140.dll": self.pe})
 
     def test_wrong_pe_rejected(self):
         with self.assertRaisesRegex(ValueError, "Invalid PE"):

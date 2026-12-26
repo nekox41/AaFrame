@@ -5,7 +5,7 @@
 - 由唯一合并协调者确认目标 PR 都已合入、工作树 clean，记录完整 master commit SHA。统一 Cargo.toml、Cargo.lock 的应用项、tauri.conf.json 与 README 版本；确认远程从未存在同名 tag/Release，禁止覆盖历史版本。
 - Windows 免费标准托管 runner，精确检出这个 SHA；contents:read + checkout persist-credentials:false。仅明确手动 dispatch；不要在所有 push / 任意 PR 上启动发行构建。锁定第三方 action SHA、Rust toolchain 和 Cargo.lock。记录 runner image、rustc/cargo/GCC/Node 版本。
 - GNU 路径使用已实测的 C:\msys64\mingw64\bin，显式设 GNU linker；不要用 runner 默认 MinGW-Builds 14.2（已遇到 build script 的 0xc0000139）。MSVC 是另一路径，要独立验收不能沿用 GNU 结论。
-- 使用已审查的公开资产 URL、SHA-256 和字节数。#47 的 `pack-native-ocr.ps1` 只提取经过验证的唯一模型、ORT DLL、VC runtime、许可。先运行 `tests/native-ocr-package.ps1`；核验微软 VC 运行库再分发许可。开发环境先安装工具，禁止把开发工具、缓存、测试样本包到产物。
+- 使用已审查的公开资产 URL、SHA-256 和字节数。#47 的 `pack-native-ocr.ps1` 只提取经过验证的唯一模型、微软官方发布的 ORT CPU 1.32.0 DLL及其许可。先运行 `tests/native-ocr-package.ps1`；VC++ x64 Redistributable 为用户自行安装的前置条件，不将旧 ZIP 中四个 VC DLL 或其他 VC runtime 随包再分发（检查器会拒绝旧 pin）。干净 Windows 需使用此官方再发行组件，核对安装/缺失时的行为。开发环境先安装工具，禁止把开发工具、缓存、测试样本包到产物。
 
 ## 2. 同一 checkout 构建候选
 1. 检查生成的 WM worker 与源代码一致（过渡期仍需它；禁止从旧 ZIP 复制旧 worker），Node 全量回归及所有 Rust crates/tests；cargo --locked。任何失败或跳过必测项均不可发布。独立 OCR speed/accuracy 回归、真实模型文件哈希、Windows DPAPI 合成与公开/私有模拟市场回归。
