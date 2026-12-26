@@ -1,0 +1,5 @@
+*.txt -text
+*.md -text
+
+# Preserve the official license verbatim, including its trailing space.
+zlib-rs-0.6.10-LICENSE.txt -whitespace

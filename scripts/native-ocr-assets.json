@@ -1,0 +1,239 @@
+{
+  "release": "v0.2.21",
+  "url": "https://github.com/nekox41/AaFrame/releases/download/v0.2.21/AaFrame-v0.2.21-windows-x64.zip",
+  "archiveBytes": 235350564,
+  "archiveSha256": "a306c9b52c4a4aaae04489607ebea70207b6df49ef0b37ef043f387dde002359",
+  "architecture": "Windows x64",
+  "onnxruntime": "1.32.0 CPU",
+  "files": [
+    {
+      "archivePath": "runtime/ocr/models/det.onnx",
+      "path": "models/det.onnx",
+      "bytes": 1793184,
+      "sha256": "7104c7f5ba36f51d73e3a2bb1e19d22bb8b8fe8756e7f9db17618e64d85a0494"
+    },
+    {
+      "archivePath": "runtime/ocr/models/rec.onnx",
+      "path": "models/rec.onnx",
+      "bytes": 3366886,
+      "sha256": "34d768d89c62b8c8a09b007594c05bdf90692d549126ba77f21d4774ee9b5d8a"
+    },
+    {
+      "archivePath": "runtime/ocr/models/keys.txt",
+      "path": "models/keys.txt",
+      "bytes": 17324,
+      "sha256": "4a397ac2c0e82fb33cbae6932d0d7b295c6e41a43049c0280b32e553dddb40fd"
+    },
+    {
+      "archivePath": "runtime/ocr/models/manifest.json",
+      "path": "models/manifest.json",
+      "bytes": 1112,
+      "sha256": "c92bdfe8c299f37c1cb0ca11fac6af92f4e57d1e81bc4212385672021a109ac5"
+    },
+    {
+      "archivePath": "runtime/ocr/models/MODEL_CARD.md",
+      "path": "licenses/Warframe-PPOCR-MODEL_CARD.md",
+      "bytes": 2301,
+      "sha256": "79d73a38034a7b07d896a019f99f422a5a9d4f7abb089b1ab822cb5de922028a"
+    },
+    {
+      "archivePath": "runtime/ocr/THIRD_PARTY_NOTICES.md",
+      "path": "licenses/Warframe-PPOCR-THIRD_PARTY_NOTICES.md",
+      "bytes": 1333,
+      "sha256": "39bf98aa08737443128393c3f49fa1628f7ea2c2a77a647f5524896814e3c9ab"
+    },
+    {
+      "archivePath": "runtime/ocr/bin/licenses/Warframe-PPOCR.txt",
+      "path": "licenses/Warframe-PPOCR.txt",
+      "bytes": 1084,
+      "sha256": "1416c0516b2877a69fea4d8a16af807666e1f72eebbe961f9748b197c5f6e3c8"
+    },
+    {
+      "archivePath": "runtime/ocr/bin/licenses/PaddleOCR-Apache-2.0.txt",
+      "path": "licenses/PaddleOCR-Apache-2.0.txt",
+      "bytes": 11577,
+      "sha256": "8ae60061cdd89d5b70a5d71b2816ecc0da0bee21947688bff4b39928512a45af"
+    },
+    {
+      "wheelPath": "onnxruntime/capi/onnxruntime.dll",
+      "path": "onnxruntime.dll",
+      "bytes": 22668600,
+      "sha256": "bf0927ca8efb68ad67f6cad3851641dc78e21a687a3fd959ae262d3252e9fa0a"
+    },
+    {
+      "wheelPath": "onnxruntime/LICENSE",
+      "path": "licenses/onnxruntime.txt",
+      "bytes": 1094,
+      "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+    },
+    {
+      "wheelPath": "onnxruntime/ThirdPartyNotices.txt",
+      "path": "licenses/ThirdPartyNotices.txt",
+      "bytes": 341120,
+      "sha256": "bf8073fd6a112ac2a656bb60799652127e881689e51d37ad20df446cd5188b2d"
+    },
+    {
+      "localPath": "NOTICE.md",
+      "path": "licenses/NOTICE.md",
+      "bytes": 2098,
+      "sha256": "045ac4434f4c49a67ef17e695ec730548f768b81790e81845fc786264b57db39"
+    },
+    {
+      "localPath": "adler2-2.0.1-LICENSE.txt",
+      "path": "licenses/adler2-2.0.1-LICENSE.txt",
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    {
+      "localPath": "bitflags-2.13.2-LICENSE.txt",
+      "path": "licenses/bitflags-2.13.2-LICENSE.txt",
+      "bytes": 1071,
+      "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+    },
+    {
+      "localPath": "block-buffer-0.12.3-LICENSE.txt",
+      "path": "licenses/block-buffer-0.12.3-LICENSE.txt",
+      "bytes": 1082,
+      "sha256": "98181e7249d0c01737645ec982499ce99a0f07eb8f7d625b8840d799d10dbc01"
+    },
+    {
+      "localPath": "cfg-if-1.0.5-LICENSE.txt",
+      "path": "licenses/cfg-if-1.0.5-LICENSE.txt",
+      "bytes": 1057,
+      "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+    },
+    {
+      "localPath": "const-oid-0.10.3-LICENSE.txt",
+      "path": "licenses/const-oid-0.10.3-LICENSE.txt",
+      "bytes": 1082,
+      "sha256": "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa"
+    },
+    {
+      "localPath": "cpufeatures-0.3.2-LICENSE.txt",
+      "path": "licenses/cpufeatures-0.3.2-LICENSE.txt",
+      "bytes": 1082,
+      "sha256": "73b9dc2e79c7308998dd30296e073aefaefb944a68fb89aa412c23c0edcabcaa"
+    },
+    {
+      "localPath": "crc32fast-1.5.6-LICENSE.txt",
+      "path": "licenses/crc32fast-1.5.6-LICENSE.txt",
+      "bytes": 1097,
+      "sha256": "61d383b05b87d78f94d2937e2580cce47226d17823c0430fbcad09596537efcf"
+    },
+    {
+      "localPath": "crypto-common-0.2.2-LICENSE.txt",
+      "path": "licenses/crypto-common-0.2.2-LICENSE.txt",
+      "bytes": 1070,
+      "sha256": "d2e7ec5355c96eeade56b09187ceb48a6a30299da3ce7531a66d3d11405ab963"
+    },
+    {
+      "localPath": "digest-0.11.3-LICENSE.txt",
+      "path": "licenses/digest-0.11.3-LICENSE.txt",
+      "bytes": 1103,
+      "sha256": "af59cea35d7f5e2777a713b8d155d65efa2c339eb43f3c14e868c6ac8506edad"
+    },
+    {
+      "localPath": "fdeflate-0.3.7-LICENSE.txt",
+      "path": "licenses/fdeflate-0.3.7-LICENSE.txt",
+      "bytes": 1036,
+      "sha256": "c77a4cf9da729987d0fe7ccd811e3bd27393914ddf3d23467c18cc22954513b3"
+    },
+    {
+      "localPath": "flate2-1.1.11-LICENSE.txt",
+      "path": "licenses/flate2-1.1.11-LICENSE.txt",
+      "bytes": 1062,
+      "sha256": "025436edff4cfcdde17a5811fdea78892d8482efd1abdec5a17872d07a4f2112"
+    },
+    {
+      "localPath": "hybrid-array-0.4.16-LICENSE.txt",
+      "path": "licenses/hybrid-array-0.4.16-LICENSE.txt",
+      "bytes": 1082,
+      "sha256": "70c9d40f1f9545c3f133b8a67206e89da850f6468eed072281bb3701514114a9"
+    },
+    {
+      "localPath": "libloading-ISC.txt",
+      "path": "licenses/libloading-ISC.txt",
+      "bytes": 736,
+      "sha256": "b29f8b01452350c20dd1af16ef83b598fea3053578ccc1c7a0ef40e57be2620f"
+    },
+    {
+      "localPath": "miniz_oxide-0.8.9-LICENSE.txt",
+      "path": "licenses/miniz_oxide-0.8.9-LICENSE.txt",
+      "bytes": 1212,
+      "sha256": "799e9ca9d179295ef372f25d3769cdda7d25bb2668add6a6a1e22d1e4c678b8d"
+    },
+    {
+      "localPath": "miniz_oxide-0.9.1-LICENSE.txt",
+      "path": "licenses/miniz_oxide-0.9.1-LICENSE.txt",
+      "bytes": 1212,
+      "sha256": "799e9ca9d179295ef372f25d3769cdda7d25bb2668add6a6a1e22d1e4c678b8d"
+    },
+    {
+      "localPath": "ort-and-ort-sys-MIT.txt",
+      "path": "licenses/ort-and-ort-sys-MIT.txt",
+      "bytes": 1107,
+      "sha256": "6bba08de46289c40986a2e6b310e2da61fcea33b3c112c8320f6093f8f9cb71b"
+    },
+    {
+      "localPath": "png-0.18.1-LICENSE.txt",
+      "path": "licenses/png-0.18.1-LICENSE.txt",
+      "bytes": 1048,
+      "sha256": "eaf40297c75da471f7cda1f3458e8d91b4b2ec866e609527a13acfa93b638652"
+    },
+    {
+      "localPath": "serde_core-1.0.230-LICENSE.txt",
+      "path": "licenses/serde_core-1.0.230-LICENSE.txt",
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    {
+      "localPath": "sha2-0.11.3-LICENSE.txt",
+      "path": "licenses/sha2-0.11.3-LICENSE.txt",
+      "bytes": 1196,
+      "sha256": "831e0f43ad0bf014c1c4fec5767aae470434c1d66d6e671be2d823e729063e25"
+    },
+    {
+      "localPath": "simd-adler32-0.3.10-LICENSE.txt",
+      "path": "licenses/simd-adler32-0.3.10-LICENSE.txt",
+      "bytes": 1078,
+      "sha256": "42a35170233e83e18856792e748de4c1ce4a63b2afce9a370c89ef3fe23f9f2d"
+    },
+    {
+      "localPath": "smallvec-MIT.txt",
+      "path": "licenses/smallvec-MIT.txt",
+      "bytes": 1072,
+      "sha256": "0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9"
+    },
+    {
+      "localPath": "typenum-1.20.1-LICENSE.txt",
+      "path": "licenses/typenum-1.20.1-LICENSE.txt",
+      "bytes": 1083,
+      "sha256": "a825bd853ab71619a4923d7b4311221427848070ff44d990da39b0b274c1683f"
+    },
+    {
+      "localPath": "windows-link-MIT.txt",
+      "path": "licenses/windows-link-MIT.txt",
+      "bytes": 1141,
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    },
+    {
+      "localPath": "zlib-rs-0.6.10-LICENSE.txt",
+      "path": "licenses/zlib-rs-0.6.10-LICENSE.txt",
+      "bytes": 856,
+      "sha256": "e72111c52b7d96ebe25348dee19f0744f444d3c95ae6b1ecb6ccaecc5bce05ba"
+    },
+    {
+      "localPath": "zune-jpeg-and-zune-core-MIT.txt",
+      "path": "licenses/zune-jpeg-and-zune-core-MIT.txt",
+      "bytes": 1073,
+      "sha256": "d30047bca3b516639339a3c279bb84c3483124fb5a9dafe3c75056a85090e745"
+    }
+  ],
+  "ortWheel": {
+    "filename": "onnxruntime-1.32.0-cp313-cp313-win_amd64.whl",
+    "url": "https://files.pythonhosted.org/packages/6f/ee/a776ccc71ba54de3739c20c7c815d9695c55db1d08e2b3c621452676c23f/onnxruntime-1.32.0-cp313-cp313-win_amd64.whl",
+    "metadata": "https://pypi.org/pypi/onnxruntime/1.32.0/json",
+    "bytes": 16697937,
+    "sha256": "c7f9aa98036ba2a47aa041a4a8c6d0a1f7bfe1bde44c131dcd15ce334f2f148d"
+  }
+}
