@@ -1,0 +1,649 @@
+{
+  "schema": "synthetic-private-legacy-v1",
+  "traces": [
+    {
+      "name": "restore_empty",
+      "input": {
+        "action": "restore"
+      },
+      "output": {
+        "connected": false,
+        "user": "",
+        "status": "",
+        "warning": ""
+      }
+    },
+    {
+      "name": "orders_logged_out",
+      "input": {
+        "action": "orders"
+      },
+      "output": {
+        "connected": false,
+        "user": "",
+        "status": "",
+        "warning": "",
+        "error": "请先登录"
+      }
+    },
+    {
+      "name": "riven_private_logged_out",
+      "input": {
+        "action": "rivenMine"
+      },
+      "output": {
+        "login": true,
+        "error": "请先登录 WM"
+      }
+    },
+    {
+      "name": "login",
+      "input": {
+        "action": "login",
+        "email": "fake@example.invalid",
+        "password": "SYNTHETIC_PASSWORD"
+      },
+      "http": {
+        "path": "/v1/auth/signin",
+        "status": 200,
+        "response": {
+          "payload": {
+            "user": {
+              "ingame_name": "Demo",
+              "platform": "pc"
+            }
+          }
+        },
+        "method": "POST",
+        "auth": "JWT",
+        "fresh": "JWT TEST_ONLY_SYNTHETIC_TOKEN",
+        "body": {
+          "email": "fake@example.invalid",
+          "password": "SYNTHETIC_PASSWORD",
+          "device_id": "aa-warframe-tools",
+          "auth_type": "header"
+        }
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "",
+        "warning": ""
+      }
+    },
+    {
+      "name": "state_online",
+      "input": {
+        "action": "state"
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "online",
+        "warning": ""
+      }
+    },
+    {
+      "name": "status_confirm",
+      "input": {
+        "action": "ingame"
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "ingame",
+        "warning": ""
+      }
+    },
+    {
+      "name": "orders",
+      "input": {
+        "action": "orders"
+      },
+      "http": {
+        "path": "/v2/orders/my",
+        "status": 200,
+        "response": {
+          "data": [
+            {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+              "perTrade": 2,
+              "itemId": "test-item",
+              "type": "sell",
+              "platinum": 20,
+              "quantity": 4,
+              "visible": true,
+              "unsafe": "TEST_ONLY_SYNTHETIC_TOKEN"
+            }
+          ]
+        },
+        "auth": "Bearer TEST_ONLY_SYNTHETIC_TOKEN"
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "ingame",
+        "warning": "",
+        "orders": [
+          {
+            "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+            "perTrade": 2,
+            "itemId": "test-item",
+            "type": "sell",
+            "platinum": 20,
+            "quantity": 4,
+            "visible": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "edit_invalid_quantity",
+      "input": {
+        "action": "edit",
+        "change": {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+          "quantity": 3
+        }
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "ingame",
+        "warning": "",
+        "error": "请检查价格、数量和交易份数"
+      }
+    },
+    {
+      "name": "edit_foreign",
+      "input": {
+        "action": "edit",
+        "change": {
+          "id": "bbbbbbbbbbbbbbbbbbbbbbbb",
+          "platinum": 1
+        }
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "ingame",
+        "warning": "",
+        "error": "请刷新订单"
+      }
+    },
+    {
+      "name": "edit_http_failed",
+      "input": {
+        "action": "edit",
+        "change": {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+          "platinum": 19
+        }
+      },
+      "http": {
+        "path": "/v2/order/aaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": 503,
+        "response": {},
+        "auth": "Bearer TEST_ONLY_SYNTHETIC_TOKEN",
+        "method": "PATCH",
+        "body": {
+          "platinum": 19
+        }
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "ingame",
+        "warning": "",
+        "error": "订单请求失败（503）"
+      }
+    },
+    {
+      "name": "edit_success",
+      "input": {
+        "action": "edit",
+        "change": {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+          "platinum": 19
+        }
+      },
+      "http": {
+        "path": "/v2/order/aaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": 200,
+        "response": {},
+        "auth": "Bearer TEST_ONLY_SYNTHETIC_TOKEN",
+        "method": "PATCH",
+        "body": {
+          "platinum": 19
+        }
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "ingame",
+        "warning": "",
+        "ok": true
+      }
+    },
+    {
+      "name": "pin_ingame",
+      "input": {
+        "action": "pin",
+        "change": {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaa",
+          "platinum": 18
+        }
+      },
+      "http": {
+        "path": "/v2/order/aaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": 200,
+        "response": {},
+        "auth": "Bearer TEST_ONLY_SYNTHETIC_TOKEN",
+        "method": "PATCH",
+        "body": {
+          "platinum": 18
+        }
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "ingame",
+        "warning": "",
+        "ok": true
+      }
+    },
+    {
+      "name": "delete_success",
+      "input": {
+        "action": "delete",
+        "change": {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "http": {
+        "path": "/v2/order/aaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": 200,
+        "response": {},
+        "auth": "Bearer TEST_ONLY_SYNTHETIC_TOKEN",
+        "method": "DELETE"
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "ingame",
+        "warning": "",
+        "ok": true
+      }
+    },
+    {
+      "name": "delete_again",
+      "input": {
+        "action": "delete",
+        "change": {
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "ingame",
+        "warning": "",
+        "error": "请刷新订单"
+      }
+    },
+    {
+      "name": "ordinary_order_create_unsupported",
+      "input": {
+        "action": "create",
+        "change": {
+          "itemId": "test-item"
+        }
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "ingame",
+        "warning": "",
+        "error": "请先登录"
+      }
+    },
+    {
+      "name": "riven_private_mine",
+      "input": {
+        "action": "rivenMine"
+      },
+      "http": {
+        "path": "/v1/profile/demo/auctions",
+        "status": 200,
+        "response": {
+          "payload": {
+            "auctions": [
+              {
+                "id": "cccccccccccccccccccccccc",
+                "item": {
+                  "name": "Visi-critacan",
+                  "type": "riven",
+                  "weapon_url_name": "braton",
+                  "polarity": "madurai",
+                  "mod_rank": 8,
+                  "mastery_level": 12,
+                  "re_rolls": 4,
+                  "attributes": [
+                    {
+                      "url_name": "multishot",
+                      "value": 12.5,
+                      "positive": true
+                    },
+                    {
+                      "url_name": "critical_chance",
+                      "value": 25,
+                      "positive": true
+                    }
+                  ]
+                },
+                "owner": {
+                  "ingame_name": "Demo",
+                  "status": "online"
+                },
+                "starting_price": 10,
+                "buyout_price": null,
+                "visible": true
+              },
+              {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbb",
+                "item": {
+                  "name": "Visi-critacan",
+                  "type": "riven",
+                  "weapon_url_name": "braton",
+                  "polarity": "madurai",
+                  "mod_rank": 8,
+                  "mastery_level": 12,
+                  "re_rolls": 4,
+                  "attributes": [
+                    {
+                      "url_name": "multishot",
+                      "value": 12.5,
+                      "positive": true
+                    },
+                    {
+                      "url_name": "critical_chance",
+                      "value": 25,
+                      "positive": true
+                    }
+                  ]
+                },
+                "owner": {
+                  "ingame_name": "Other"
+                }
+              }
+            ]
+          }
+        },
+        "auth": "JWT TEST_ONLY_SYNTHETIC_TOKEN"
+      },
+      "output": {
+        "rows": [
+          {
+            "id": "cccccccccccccccccccccccc",
+            "item": {
+              "name": "Visi-critacan",
+              "type": "riven",
+              "weapon_url_name": "braton",
+              "polarity": "madurai",
+              "mod_rank": 8,
+              "mastery_level": 12,
+              "re_rolls": 4,
+              "attributes": [
+                {
+                  "url_name": "multishot",
+                  "value": 12.5,
+                  "positive": true
+                },
+                {
+                  "url_name": "critical_chance",
+                  "value": 25,
+                  "positive": true
+                }
+              ]
+            },
+            "visible": true,
+            "starting_price": 10,
+            "buyout_price": null,
+            "owner": {
+              "ingame_name": "Demo",
+              "status": "online"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "riven_create",
+      "input": {
+        "action": "rivenCreate",
+        "change": {
+          "item": {
+            "name": "Visi-critacan",
+            "weapon_url_name": "braton",
+            "polarity": "madurai",
+            "mod_rank": 8,
+            "mastery_level": 12,
+            "re_rolls": 4,
+            "attributes": [
+              {
+                "url_name": "multishot",
+                "value": 12.5,
+                "positive": true
+              },
+              {
+                "url_name": "critical_chance",
+                "value": 25,
+                "positive": true
+              }
+            ]
+          },
+          "starting_price": 10,
+          "buyout_price": null
+        }
+      },
+      "http": {
+        "path": "/v1/auctions/create",
+        "status": 201,
+        "response": {},
+        "auth": "JWT TEST_ONLY_SYNTHETIC_TOKEN",
+        "method": "POST",
+        "body": {
+          "item": {
+            "name": "Visi-critacan",
+            "type": "riven",
+            "weapon_url_name": "braton",
+            "polarity": "madurai",
+            "mod_rank": 8,
+            "mastery_level": 12,
+            "re_rolls": 4,
+            "attributes": [
+              {
+                "url_name": "multishot",
+                "value": 12.5,
+                "positive": true
+              },
+              {
+                "url_name": "critical_chance",
+                "value": 25,
+                "positive": true
+              }
+            ]
+          },
+          "starting_price": 10,
+          "buyout_price": null,
+          "minimal_reputation": 0,
+          "note": "",
+          "private": false
+        }
+      },
+      "output": {
+        "ok": true
+      }
+    },
+    {
+      "name": "riven_update_foreign",
+      "input": {
+        "action": "rivenUpdate",
+        "change": {
+          "id": "bbbbbbbbbbbbbbbbbbbbbbbb",
+          "visible": true,
+          "starting_price": 10,
+          "buyout_price": null
+        }
+      },
+      "output": {
+        "error": "紫卡参数无效"
+      }
+    },
+    {
+      "name": "riven_update",
+      "input": {
+        "action": "rivenUpdate",
+        "change": {
+          "id": "cccccccccccccccccccccccc",
+          "visible": false,
+          "starting_price": 10,
+          "buyout_price": 12
+        }
+      },
+      "http": {
+        "path": "/v1/auctions/entry/cccccccccccccccccccccccc",
+        "status": 200,
+        "response": {},
+        "auth": "JWT TEST_ONLY_SYNTHETIC_TOKEN",
+        "method": "PUT",
+        "body": {
+          "visible": false,
+          "starting_price": 10,
+          "buyout_price": 12
+        }
+      },
+      "output": {
+        "ok": true
+      }
+    },
+    {
+      "name": "riven_close",
+      "input": {
+        "action": "rivenClose",
+        "change": {
+          "id": "cccccccccccccccccccccccc"
+        }
+      },
+      "http": {
+        "path": "/v1/auctions/entry/cccccccccccccccccccccccc/close",
+        "status": 200,
+        "response": {},
+        "auth": "JWT TEST_ONLY_SYNTHETIC_TOKEN",
+        "method": "PUT"
+      },
+      "output": {
+        "ok": true
+      }
+    },
+    {
+      "name": "riven_close_again",
+      "input": {
+        "action": "rivenClose",
+        "change": {
+          "id": "cccccccccccccccccccccccc"
+        }
+      },
+      "output": {
+        "error": "紫卡参数无效"
+      }
+    },
+    {
+      "name": "state_socket_disconnected",
+      "input": {
+        "action": "state"
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "",
+        "warning": ""
+      }
+    },
+    {
+      "name": "orders_429",
+      "input": {
+        "action": "orders"
+      },
+      "http": {
+        "path": "/v2/orders/my",
+        "status": 429,
+        "response": {},
+        "auth": "Bearer TEST_ONLY_SYNTHETIC_TOKEN",
+        "retry": "3"
+      },
+      "output": {
+        "connected": true,
+        "user": "Demo",
+        "status": "",
+        "warning": "",
+        "error": "请求过于频繁，请稍后再试"
+      }
+    },
+    {
+      "name": "orders_401",
+      "input": {
+        "action": "orders"
+      },
+      "http": {
+        "path": "/v2/orders/my",
+        "status": 401,
+        "response": {},
+        "auth": "Bearer TEST_ONLY_SYNTHETIC_TOKEN"
+      },
+      "output": {
+        "connected": false,
+        "user": "",
+        "status": "",
+        "warning": "",
+        "error": "登录已失效"
+      }
+    },
+    {
+      "name": "restore_valid",
+      "input": {
+        "action": "restore"
+      },
+      "output": {
+        "connected": true,
+        "user": "Restore",
+        "status": "",
+        "warning": ""
+      }
+    },
+    {
+      "name": "logout",
+      "input": {
+        "action": "logout"
+      },
+      "output": {
+        "connected": false,
+        "user": "",
+        "status": "",
+        "warning": ""
+      }
+    },
+    {
+      "name": "restore_after_logout",
+      "input": {
+        "action": "restore"
+      },
+      "output": {
+        "connected": false,
+        "user": "",
+        "status": "",
+        "warning": ""
+      }
+    }
+  ]
+}
