@@ -34,6 +34,14 @@ foreach ($item in $pin.files) {
         throw "Bad staged bytes for $($item.path)"
     }
 }
+# The detector compatibility code's upstream BSD notice must accompany
+# the actual native stage, byte-for-byte.
+$sourceNotice = Join-Path $root 'crates/ocr-det/LICENSE-OpenCV-CALIPERS.txt'
+$stagedNotice = Join-Path $native 'licenses/OpenCV-CALIPERS-BSD.txt'
+if ((Get-FileHash -LiteralPath $sourceNotice -Algorithm SHA256).Hash -cne
+    (Get-FileHash -LiteralPath $stagedNotice -Algorithm SHA256).Hash) {
+    throw 'Detector caliper BSD notice missing or changed in native staging.'
+}
 if (@(Get-ChildItem -LiteralPath (Join-Path $native 'models') -File -Force).Count -ne 4) {
     throw 'The models directory must contain exactly det, rec, keys and manifest.'
 }

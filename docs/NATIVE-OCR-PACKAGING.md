@@ -32,7 +32,7 @@ powershell -NoProfile -File tests/native-ocr-package.ps1 -SourceZip D:/cache/AaF
 
 将应用 Release exe、WebView2Loader.dll 及最终必需的数据资源放在最终 stage 的适当位置，是后续完整打包任务。原生 OCR 集成以 exe 旁的 `runtime/ocr-native` 为根。官方 wheel 内 DLL 22,668,600 B、SHA-256 `bf0927ca8efb68ad67f6cad3851641dc78e21a687a3fd959ae262d3252e9fa0a`；与 #14 已验证旧 DLL 逐字节相同，MIT LICENSE/ThirdPartyNotices 也与 DLL 版本一致。Windows 必须以可信绝对路径安全加载 ORT，依赖搜索仅限其 DLL 目录及系统目录，不依赖 CWD/PATH。静态导入交叉检查确认需要 VC 四 DLL，但 UCRT/API sets 由 Windows 10+ 系统提供；不复制任何 VC DLL。仍须在干净 Windows 实机确认动态依赖、原生 ABI 与实际加载路径。
 
-清单包含来自原 ZIP 的完整模型归属、PaddleOCR Apache-2.0、Warframe-PPOCR MIT、ONNX Runtime MIT 及第三方通知；另保留 ORT Rust 绑定等许可。旧包 VC++ 四文件不是 MIT 资源，不能从旧包证明再分发授权；**本 stage 不包含 VC DLL、安装器或任何 Python wheel 内容（ORT 三个原生库/许可文件除外）**。缺少 VC++ x64 前置时，用户应按应用清楚的缺库提示自行从 [Microsoft 官方 VC++ Redistributable 页面](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) 安装适用的 x64 运行库；脚本不自动安装。完整应用其他依赖许可证仍在最终 #27 审查范围内。
+清单包含来自原 ZIP 的完整模型归属、PaddleOCR Apache-2.0、Warframe-PPOCR MIT、ONNX Runtime MIT 及第三方通知；另保留 ORT Rust 绑定、原生解码、哈希及 OpenCV caliper 参考算法（BSD）等许可。旧包 VC++ 四文件不是 MIT 资源，不能从旧包证明再分发授权；**本 stage 不包含 VC DLL、安装器或任何 Python wheel 内容（ORT 三个原生库/许可文件除外）**。缺少 VC++ x64 前置时，用户应按应用清楚的缺库提示自行从 [Microsoft 官方 VC++ Redistributable 页面](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) 安装适用的 x64 运行库；脚本不自动安装。完整应用其他依赖许可证仍在最终 #27 审查范围内。
 
 ## 实测与未验证项
 
@@ -41,7 +41,7 @@ Debian x64、PowerShell 7.7.1 使用 v0.2.21 实物完成六项回归：正例�
 | 指标 | 字节 |
 | --- | ---: |
 | v0.2.21 原 ZIP | 235,350,564 |
-| 新的 OCR-only stage（37 个文件） | 28,234,397 |
-| OCR-only ZIP（Python ZipFile DEFLATE level 9，开发测量） | 12,431,208 |
+| 新的 OCR-only stage（38 个文件） | 28,236,228 |
+| OCR-only ZIP（Python ZipFile DEFLATE level 9，开发测量） | 12,432,261 |
 
 新值仅为实际 OCR 子树，并非新版完整发行包或应用 exe 的体积。旧版 OCR/Node/Python 原目录在过渡时不受此工具影响；双后端过渡包不能当作最终轻量包。待完整应用接线后，需独立 clean staging，按最终白名单验证无重复模型、不含旧脚本运行时、许可证完整；报告 Release 主程序/压缩包/解压体积，并在没有 Python 和 Node 的 Windows 上离线完成 OCR 及启动、界面/热键回归。不可用本 Linux 提取测试代替 Windows 运行验收。

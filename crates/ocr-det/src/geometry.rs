@@ -89,7 +89,125 @@ pub(super) fn rect(points: Vec<P>) -> Option<([P; 4], f64)> {
             ));
         }
     }
-    result
+    if let Some((q, short)) = result {
+        // Axis-aligned boxes are still subject to the legacy OpenCV
+        // FP32 caliper normalization: the reciprocal edge length is rounded
+        // before multiplication.  For some integer contour edges (e.g. 41
+        // pixels), the unit vector is 0.99999994, not 1.0. The subsequent
+        // float32 line intersection / center construction may move both x
+        // coordinates just below an integer. DB unclip then truncates the
+        // coordinates to integer pixels; doing only f64 math here changes the
+        // final crop by an entire pixel even though the rectangle is the same.
+        // Preserve this behaviour for axis-aligned minima using the *hull's
+        // actual edge lengths*, not the rectangle width or an arbitrary bias.
+        if (q[0][1] - q[1][1]).abs() < 1e-9
+            && (q[0][0] - q[3][0]).abs() < 1e-9
+            && (q[2][1] - q[3][1]).abs() < 1e-9
+            && (q[2][0] - q[1][0]).abs() < 1e-9
+        {
+            let scale = legacy_axis_scale(&p).unwrap_or(1.0);
+            if scale < 1.0 {
+                let inverse_det = 1.0 / (scale * scale);
+                let reproject = |lo: f64, hi: f64| {
+                    let lo = lo as f32;
+                    let hi = hi as f32;
+                    let origin = (scale * lo * scale) * inverse_det;
+                    let extent = ((hi - lo) * scale) * scale;
+                    let center = origin + extent * 0.5;
+                    (
+                        (center - extent * 0.5) as f64,
+                        (center + extent * 0.5) as f64,
+                        extent,
+                    )
+                };
+                let (l, r, w) = reproject(q[0][0], q[2][0]);
+                let (t, b, h) = reproject(q[0][1], q[2][1]);
+                return Some(([[l, t], [r, t], [r, b], [l, b]], w.min(h) as f64));
+            }
+        }
+        Some((q, short))
+    } else {
+        None
+    }
+}
+// Legacy axis-aligned caliper selection. The old OpenCV algorithm rotates
+// four supporting edges, evaluating f32 projected dimensions. Simply taking
+// the smallest inverse-length product across every horizontal/vertical edge
+// is not equivalent: tied supports can leave one such edge outside the sweep.
+// Start a synthetic exterior contour's hull at its topmost/rightmost vertex,
+// matching the orientation/start convention of the old contour pipeline.
+// This compatibility pass is used only when our geometric minimum is aligned
+// to the image axes; it does not change the general rotated-box algorithm.
+//
+// Algorithm/reference: OpenCV modules/imgproc/src/rotcalipers.cpp,
+// copyright (C) 2000 Intel Corporation. See LICENSE-OpenCV-CALIPERS.txt.
+fn legacy_axis_scale(hull: &[P]) -> Option<f32> {
+    let n = hull.len();
+    let start = (0..n).min_by(|&a, &b| {
+        hull[a][1]
+            .total_cmp(&hull[b][1])
+            .then(hull[b][0].total_cmp(&hull[a][0]))
+    })?;
+    let p: Vec<[f32; 2]> = hull
+        .iter()
+        .cycle()
+        .skip(start)
+        .take(n)
+        .map(|q| q.map(|v| v as f32))
+        .collect();
+    let difference = |a: [f32; 2], b: [f32; 2]| [a[0] - b[0], a[1] - b[1]];
+    let dot = |a: [f32; 2], b: [f32; 2]| a[0] * b[0] + a[1] * b[1];
+    let quarter_turns = |[x, y]: [f32; 2], turn: usize| match turn {
+        0 => [x, y],
+        1 => [y, -x],
+        2 => [-x, -y],
+        _ => [-y, x],
+    };
+    let e: Vec<_> = (0..n).map(|i| difference(p[(i + 1) % n], p[i])).collect();
+    let first_extreme = |axis: usize, maximum: bool| {
+        (1..n).fold(0usize, |best, i| {
+            if (maximum && p[i][axis] > p[best][axis]) || (!maximum && p[i][axis] < p[best][axis]) {
+                i
+            } else {
+                best
+            }
+        })
+    };
+    let mut supports = [
+        first_extreme(1, false),
+        first_extreme(0, true),
+        first_extreme(1, true),
+        first_extreme(0, false),
+    ];
+    let mut best_area = f32::INFINITY;
+    let mut axis_scale = None;
+    for _ in 0..n {
+        let dirs: [[f32; 2]; 4] =
+            std::array::from_fn(|side| quarter_turns(e[supports[side]], side));
+        let leading = (1..4).fold(0usize, |a, b| {
+            if dirs[b][1] * dirs[a][0] - dirs[b][0] * dirs[a][1] < 0. {
+                b
+            } else {
+                a
+            }
+        });
+        let [x, y] = dirs[leading];
+        let recip = (1. / (f64::from(x).powi(2) + f64::from(y).powi(2)).sqrt()) as f32;
+        let u = [x * recip, y * recip];
+        supports[leading] = (supports[leading] + 1) % n;
+        let across = difference(p[supports[1]], p[supports[3]]);
+        let tall = difference(p[supports[2]], p[supports[0]]);
+        let area = dot(across, u) * dot(tall, [-u[1], u[0]]);
+        if area > 0. && area <= best_area {
+            best_area = area;
+            axis_scale = if u[0] == 0. || u[1] == 0. {
+                Some(u[0].abs().max(u[1].abs()))
+            } else {
+                None
+            };
+        }
+    }
+    axis_scale
 }
 // DB unclipping offsets the *minimum rectangle*, not the original contour.
 // Generate the rounded join on integer coordinates (Clipper's default 0.25 arc tolerance).
