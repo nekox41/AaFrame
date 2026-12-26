@@ -1,0 +1,110 @@
+[
+  {
+    "case": "reward-1-1080p",
+    "old": 1,
+    "rust": 1,
+    "same_count": true,
+    "max_corner_axis_error_px": 0.0,
+    "equal_crop_sizes": 1,
+    "max_crop_rgb_mae_255": 0.0
+  },
+  {
+    "case": "reward-2-1440p",
+    "old": 2,
+    "rust": 2,
+    "same_count": true,
+    "max_corner_axis_error_px": 0.0,
+    "equal_crop_sizes": 2,
+    "max_crop_rgb_mae_255": 0.2431
+  },
+  {
+    "case": "reward-3-2160p",
+    "old": 3,
+    "rust": 3,
+    "same_count": true,
+    "max_corner_axis_error_px": 0.0,
+    "equal_crop_sizes": 3,
+    "max_crop_rgb_mae_255": 0.0
+  },
+  {
+    "case": "reward-4-1440p",
+    "old": 4,
+    "rust": 4,
+    "same_count": true,
+    "max_corner_axis_error_px": 0.0,
+    "equal_crop_sizes": 4,
+    "max_crop_rgb_mae_255": 0.2457
+  },
+  {
+    "case": "reward-4-1440p-large-title",
+    "old": 4,
+    "rust": 4,
+    "same_count": true,
+    "max_corner_axis_error_px": 0.0,
+    "equal_crop_sizes": 4,
+    "max_crop_rgb_mae_255": 0.2225
+  },
+  {
+    "case": "refinement-lith-1080p",
+    "old": 3,
+    "rust": 3,
+    "same_count": true,
+    "max_corner_axis_error_px": 0.0,
+    "equal_crop_sizes": 3,
+    "max_crop_rgb_mae_255": 0.243
+  },
+  {
+    "case": "riven-zarr-1440p",
+    "old": 4,
+    "rust": 4,
+    "same_count": true,
+    "max_corner_axis_error_px": 0.0,
+    "equal_crop_sizes": 4,
+    "max_crop_rgb_mae_255": 0.174
+  },
+  {
+    "case": "blank-reward-4k",
+    "old": 0,
+    "rust": 0,
+    "same_count": true
+  },
+  {
+    "case": "blank-refinement-4k",
+    "old": 0,
+    "rust": 0,
+    "same_count": true
+  },
+  {
+    "case": "blank-riven-4k",
+    "old": 0,
+    "rust": 0,
+    "same_count": true
+  },
+  {
+    "case": "tilted-14deg",
+    "old": 1,
+    "rust": 1,
+    "same_count": true,
+    "max_corner_axis_error_px": 0.0,
+    "equal_crop_sizes": 1,
+    "max_crop_rgb_mae_255": 0.3402
+  },
+  {
+    "case": "clipped-roi",
+    "old": 1,
+    "rust": 1,
+    "same_count": true,
+    "max_corner_axis_error_px": 0.0,
+    "equal_crop_sizes": 1,
+    "max_crop_rgb_mae_255": 0.1947
+  },
+  {
+    "case": "title-padding",
+    "old": 1,
+    "rust": 1,
+    "same_count": true,
+    "max_corner_axis_error_px": 0.0,
+    "equal_crop_sizes": 1,
+    "max_crop_rgb_mae_255": 0.1906
+  }
+]
