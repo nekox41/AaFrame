@@ -1,0 +1,154 @@
+name: AaFrame OCR-only fixed-shape Windows RSS investigation
+on:
+  push:
+    branches: [ci/windows-ocr-memory-fixed]
+    paths: ['.github/workflows/windows-ocr-memory-fixed.yml']
+permissions:
+  contents: read
+jobs:
+  fixed-shape:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3ff5d8036d7965fc0adc059f5f098a749ad08fbb
+          path: native
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f0bca9481c2a97e97a2bc3583eea1f4b13d62a18
+          path: assets
+          persist-credentials: false
+      - name: Reproduce exact previous standalone OCR benchmark source tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if((git rev-parse HEAD) -ne '3ff5d8036d7965fc0adc059f5f098a749ad08fbb' -or (git -C ../assets rev-parse HEAD) -ne 'f0bca9481c2a97e97a2bc3583eea1f4b13d62a18'){throw 'Wrong sources'}
+          $paths=@('crates/ocr-det/LICENSE-OpenCV-CALIPERS.txt','crates/ocr-det/README.md','crates/ocr-det/src/geometry.rs','crates/ocr-det/src/tests.rs','crates/ocr-det/validation/compare.py','crates/ocr-det/validation/linux-axis-compat.json')
+          foreach($path in $paths){Copy-Item -LiteralPath (Join-Path ../assets $path) -Destination $path -Force; git add -- $path; if($LASTEXITCODE){throw 'Overlay staging failed'}}
+          if((git write-tree) -ne '56a17746fa1061b67d632a194a2f365e3c5d8d3a'){throw 'Unexpected OCR benchmark source tree'}
+          $root=Join-Path $env:RUNNER_TEMP 'aa-ocr-fixed'
+          New-Item -ItemType Directory -Path $root,(Join-Path $root 'reports') | Out-Null
+          "same tree 56a17746fa1061b67d632a194a2f365e3c5d8d3a, source 3ff5d8036d7965fc0adc059f5f098a749ad08fbb, detector/assets f0bca9481c2a97e97a2bc3583eea1f4b13d62a18" | Tee-Object -FilePath (Join-Path $root 'reports/provenance.txt')
+          "AA_ROOT=$root" | Add-Content $env:GITHUB_ENV
+      - name: Official OCR-only stage, compile standalone worker, prepare single fixed synthetic 4K blank
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=$env:AA_ROOT
+          $zip=Join-Path $root 'legacy.zip'
+          $wheel=Join-Path $root 'official.whl'
+          Invoke-WebRequest 'https://github.com/nekox41/AaFrame/releases/download/v0.2.21/AaFrame-v0.2.21-windows-x64.zip' -OutFile $zip
+          Invoke-WebRequest 'https://files.pythonhosted.org/packages/6f/ee/a776ccc71ba54de3739c20c7c815d9695c55db1d08e2b3c621452676c23f/onnxruntime-1.32.0-cp313-cp313-win_amd64.whl' -OutFile $wheel
+          if((Get-FileHash -LiteralPath $zip).Hash -ne 'A306C9B52C4A4AAAE04489607EBEA70207B6DF49EF0B37EF043F387DDE002359' -or (Get-FileHash -LiteralPath $wheel).Hash -ne 'C7F9AA98036BA2A47AA041A4A8C6D0A1F7BFE1BDE44C131DCD15CE334F2F148D'){throw 'Source hash mismatch'}
+          $stage=Join-Path $root 'stage'
+          powershell -NoProfile -File ../assets/scripts/pack-native-ocr.ps1 -SourceZip $zip -OrtWheel $wheel -StageDirectory $stage
+          if($LASTEXITCODE){throw 'OCR-only pack failed'}
+          if(@(Get-ChildItem -LiteralPath $stage -Recurse -File -Filter '*.exe').Count){throw 'Unexpected desktop executable'}
+          cargo +stable-msvc build --locked --release --example replay --manifest-path crates/ocr-runtime/Cargo.toml
+          if($LASTEXITCODE){throw 'Standalone worker build failed'}
+          $exe=(Resolve-Path crates/ocr-runtime/target/release/examples/replay.exe).Path
+          py -3.12 -m venv (Join-Path $root 'venv')
+          if($LASTEXITCODE){throw 'Python fixture setup failed'}
+          $py=Join-Path $root 'venv/Scripts/python.exe'
+          & $py -m pip install Pillow==11.3.0
+          if($LASTEXITCODE){throw 'Fixture Pillow dependency failed'}
+          $fixtures=Join-Path $root 'fixtures'
+          & $py scripts/ocr-baseline/fixtures.py --output $fixtures --font (Join-Path $env:WINDIR 'Fonts/msyh.ttc')
+          if($LASTEXITCODE){throw 'Synthetic fixture generator failed'}
+          $m=Get-Content -LiteralPath (Join-Path $fixtures 'manifest.json') -Raw | ConvertFrom-Json
+          $m.cases=@($m.cases|Where-Object {$_.id -eq 'blank-riven-4k' -and $_.source -eq 'synthetic' -and $_.width -eq 3840 -and $_.height -eq 2160})
+          if($m.cases.Count -ne 1 -or $m.cases[0].expected.detected -ne $false){throw 'Unexpected fixed synthetic case'}
+          $manifest=Join-Path $fixtures 'fixed-manifest.json'
+          $m | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 -LiteralPath $manifest
+          Copy-Item -LiteralPath $manifest -Destination (Join-Path $root 'reports')
+          @("AA_REPLAY=$exe","AA_OCR=$(Join-Path $stage 'runtime/ocr-native')","AA_MANIFEST=$manifest","AA_PY=$py") | Add-Content $env:GITHUB_ENV
+      - name: Repeat same warmed 4K blank 200 times with process RSS and fail-safe memory cap
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=$env:AA_ROOT
+          $reports=Join-Path $root 'reports'
+          $exe=$env:AA_REPLAY
+          if(@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -eq 'False').Count){throw 'Inactive firewall'}
+          New-NetFirewallRule -DisplayName ('AaFrame fixed OCR '+[guid]::NewGuid()) -Program $exe -Direction Outbound -Action Block -Enabled True -Profile Any | Out-Null
+          $env:APPDATA=Join-Path $root 'roaming'
+          $env:LOCALAPPDATA=Join-Path $root 'local'
+          $env:TEMP=Join-Path $root 'temp'
+          $env:TMP=$env:TEMP
+          New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA,$env:TEMP | Out-Null
+          $stdout=Join-Path $reports 'fixed.jsonl'
+          $stderr=Join-Path $reports 'fixed.stderr.txt'
+          $clock=[Diagnostics.Stopwatch]::StartNew()
+          $p=Start-Process -FilePath $exe -ArgumentList ('"{0}" "{1}" 200' -f $env:AA_OCR,$env:AA_MANIFEST) -WorkingDirectory $root -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+          $samples=[Collections.Generic.List[object]]::new()
+          try {
+            while(!$p.HasExited){
+              $p.Refresh()
+              if($p.HasExited){break}
+              try {
+                $s=@{elapsed_ms=$clock.ElapsedMilliseconds; current_rss_bytes=$p.WorkingSet64; lifetime_peak_rss_bytes=$p.PeakWorkingSet64}
+                $samples.Add($s)
+                if($s.current_rss_bytes -gt 2GB){throw 'Safety cap: synthetic standalone worker exceeded 2 GiB'}
+              } catch {if(!$p.HasExited){throw}}
+              if($clock.Elapsed.TotalMinutes -gt 8){throw 'Fixed-shape test timed out'}
+              Start-Sleep -Milliseconds 250
+            }
+            $p.WaitForExit()
+            if($p.ExitCode -ne 0){throw "Fixed OCR worker exit $($p.ExitCode)"}
+          } finally {
+            if(!$p.HasExited){Stop-Process -Id $p.Id}
+            @{total_ms=$clock.ElapsedMilliseconds;rss=$samples.ToArray()} | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 -LiteralPath (Join-Path $reports 'fixed-rss.json')
+          }
+          if((Get-Item -LiteralPath $stderr).Length){Get-Content -LiteralPath $stderr;throw 'Nonempty OCR stderr'}
+      - name: Validate all 200 results, quantify approximate fixed-shape RSS blocks
+        if: always() && env.AA_REPLAY != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $code=@'
+          import json, pathlib, sys, statistics, math
+          root=pathlib.Path(sys.argv[1])
+          rows=[json.loads(l) for l in (root/"fixed.jsonl").read_text(encoding="utf-8").splitlines() if l]
+          mem=json.loads((root/"fixed-rss.json").read_text(encoding="utf-8"))
+          data=[r for r in rows if "run" in r]
+          assert [r["run"] for r in data]==list(range(1,201))
+          assert all(r["id"]=="blank-riven-4k" and r["check"]["passed"] is True for r in data)
+          assert len([r for r in rows if "warmup" in r and r["warmup"]["passed"] is True])==1
+          assert len([r for r in rows if "afterReload" in r and r["afterReload"]["passed"] is True])==1
+          first=next(r["coldLoadMs"] for r in rows if "coldLoadMs" in r)
+          warmup=next(r["warmup"]["elapsedMs"] for r in rows if "warmup" in r)
+          samples=mem["rss"]
+          assert samples
+          total_inference=sum(r["check"]["elapsedMs"] for r in data)
+          print("actual inference sum ms",total_inference,"full process ms",mem["total_ms"])
+          # Approximate grouping from actual per-call times, with the last reload/setup overhead reported.
+          boundary=first+warmup
+          blocks=[]
+          elapsed=[r["check"]["elapsedMs"] for r in data]
+          for i in range(0,200,20):
+              end=boundary+sum(elapsed[i:i+20])
+              xs=[s["current_rss_bytes"] for s in samples if boundary<=s["elapsed_ms"]<end]
+              if not xs: raise RuntimeError("unobserved memory block")
+              b={"iterations":f"{i+1}-{i+20}","rss_samples":len(xs),"median_rss_bytes":int(statistics.median(xs)),"min_rss_bytes":min(xs),"max_rss_bytes":max(xs),"p50_latency_ms":sorted(elapsed[i:i+20])[9],"p95_latency_ms":sorted(elapsed[i:i+20])[18]}
+              blocks.append(b)
+              boundary=end
+          summary={"shape":"one synthetic blank-riven 3840x2160 input, one warmup then 200 identical repetitions, explicit reload","passed":200,"samples":len(samples),"cold_load_ms":first,"warmup_ms":warmup,"total_ms":mem["total_ms"],"unallocated_timing_ms":mem["total_ms"]-boundary,"rss_peak_bytes":max(x["lifetime_peak_rss_bytes"] for x in samples),"blocks":blocks,"note":"Current RSS blocks approximate from actual call durations; process overhead/reload not allocated; finite synthetic run cannot prove absence of leaks."}
+          (root/"fixed-summary.json").write_text(json.dumps(summary,indent=2),encoding="utf-8")
+          print(json.dumps(summary,indent=2))
+          '@
+          $script=Join-Path $env:AA_ROOT 'summarize-fixed.py'
+          $code | Set-Content -LiteralPath $script -Encoding utf8
+          & $env:AA_PY $script (Join-Path $env:AA_ROOT 'reports')
+          if($LASTEXITCODE){throw 'Fixed-shape quality or measurement gate failed'}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ocr-fixed-shape-rss-investigation
+          path: ${{ runner.temp }}/aa-ocr-fixed/reports
+          retention-days: 1
+          if-no-files-found: warn
