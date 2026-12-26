@@ -42,7 +42,7 @@ impl Secret {
             || !token.bytes().all(|b| b.is_ascii_graphic())
             || user.is_empty()
             || user.len() > 256
-            || user == token.as_str()
+            || user.contains(token.as_str())
             || !matches!(platform.as_str(), "pc" | "ps4" | "xbox" | "switch")
         {
             return Err(Error::InvalidResponse);
@@ -222,7 +222,23 @@ impl Account {
         Ok(self.snapshot())
     }
     pub fn orders(&mut self) -> Result<Value, Error> {
+        // Rotation can happen before the body is decoded. Protect against both
+        // the current and previous auth token being echoed in a normally public
+        // row string, in addition to dropping unknown response fields.
+        let previous = Zeroizing::new(
+            self.secret
+                .as_ref()
+                .ok_or(Error::NotLoggedIn)?
+                .token
+                .to_string(),
+        );
         let (doc, _) = self.http("GET", "/v2/orders/my", None, true, true)?;
+        let current = self
+            .secret
+            .as_ref()
+            .ok_or(Error::NotLoggedIn)?
+            .token
+            .as_str();
         let mut mine = HashMap::new();
         let mut orders = Vec::new();
         for row in doc["data"].as_array().ok_or(Error::InvalidResponse)? {
@@ -249,6 +265,13 @@ impl Account {
                 {
                     safe.insert(key.into(), v.clone());
                 }
+            }
+            if safe
+                .values()
+                .filter_map(Value::as_str)
+                .any(|s| s.contains(previous.as_str()) || s.contains(current))
+            {
+                return Err(Error::InvalidResponse);
             }
             let safe = Value::Object(safe);
             mine.insert(id.into(), safe.clone());
