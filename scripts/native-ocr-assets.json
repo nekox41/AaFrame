@@ -1,0 +1,130 @@
+{
+  "release": "v0.2.21",
+  "url": "https://github.com/nekox41/AaFrame/releases/download/v0.2.21/AaFrame-v0.2.21-windows-x64.zip",
+  "archiveBytes": 235350564,
+  "archiveSha256": "a306c9b52c4a4aaae04489607ebea70207b6df49ef0b37ef043f387dde002359",
+  "architecture": "Windows x64",
+  "onnxruntime": "1.32.0 CPU",
+  "files": [
+    {
+      "archivePath": "runtime/ocr/models/det.onnx",
+      "path": "models/det.onnx",
+      "bytes": 1793184,
+      "sha256": "7104c7f5ba36f51d73e3a2bb1e19d22bb8b8fe8756e7f9db17618e64d85a0494"
+    },
+    {
+      "archivePath": "runtime/ocr/models/rec.onnx",
+      "path": "models/rec.onnx",
+      "bytes": 3366886,
+      "sha256": "34d768d89c62b8c8a09b007594c05bdf90692d549126ba77f21d4774ee9b5d8a"
+    },
+    {
+      "archivePath": "runtime/ocr/models/keys.txt",
+      "path": "models/keys.txt",
+      "bytes": 17324,
+      "sha256": "4a397ac2c0e82fb33cbae6932d0d7b295c6e41a43049c0280b32e553dddb40fd"
+    },
+    {
+      "archivePath": "runtime/ocr/models/manifest.json",
+      "path": "models/manifest.json",
+      "bytes": 1112,
+      "sha256": "c92bdfe8c299f37c1cb0ca11fac6af92f4e57d1e81bc4212385672021a109ac5"
+    },
+    {
+      "archivePath": "runtime/ocr/models/MODEL_CARD.md",
+      "path": "licenses/Warframe-PPOCR-MODEL_CARD.md",
+      "bytes": 2301,
+      "sha256": "79d73a38034a7b07d896a019f99f422a5a9d4f7abb089b1ab822cb5de922028a"
+    },
+    {
+      "archivePath": "runtime/ocr/THIRD_PARTY_NOTICES.md",
+      "path": "licenses/Warframe-PPOCR-THIRD_PARTY_NOTICES.md",
+      "bytes": 1333,
+      "sha256": "39bf98aa08737443128393c3f49fa1628f7ea2c2a77a647f5524896814e3c9ab"
+    },
+    {
+      "archivePath": "runtime/ocr/bin/onnxruntime.dll",
+      "path": "onnxruntime.dll",
+      "bytes": 22668600,
+      "sha256": "bf0927ca8efb68ad67f6cad3851641dc78e21a687a3fd959ae262d3252e9fa0a"
+    },
+    {
+      "archivePath": "runtime/ocr/bin/msvcp140.dll",
+      "path": "msvcp140.dll",
+      "bytes": 652224,
+      "sha256": "dc1a23807996fa7876a73df67568e1d447e11c100bdcd55bd93c16102b342264"
+    },
+    {
+      "archivePath": "runtime/ocr/bin/msvcp140_1.dll",
+      "path": "msvcp140_1.dll",
+      "bytes": 35688,
+      "sha256": "bc62834072e3e2174924d486140e2dc4cac49f051122146a26373bcefc7404ee"
+    },
+    {
+      "archivePath": "runtime/ocr/bin/vcruntime140.dll",
+      "path": "vcruntime140.dll",
+      "bytes": 176496,
+      "sha256": "79fff492268d30dd8a9b0d36ad40f9fb1128fe9c94f3b1fb5059f31a38584055"
+    },
+    {
+      "archivePath": "runtime/ocr/bin/vcruntime140_1.dll",
+      "path": "vcruntime140_1.dll",
+      "bytes": 50624,
+      "sha256": "6355ae86da8aa1ae02abd22dec90ef1cf84157eb208312380674dfe056912a47"
+    },
+    {
+      "archivePath": "runtime/ocr/bin/licenses/onnxruntime.txt",
+      "path": "licenses/onnxruntime.txt",
+      "bytes": 1094,
+      "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+    },
+    {
+      "archivePath": "runtime/ocr/bin/licenses/ThirdPartyNotices.txt",
+      "path": "licenses/ThirdPartyNotices.txt",
+      "bytes": 341120,
+      "sha256": "bf8073fd6a112ac2a656bb60799652127e881689e51d37ad20df446cd5188b2d"
+    },
+    {
+      "archivePath": "runtime/ocr/bin/licenses/Warframe-PPOCR.txt",
+      "path": "licenses/Warframe-PPOCR.txt",
+      "bytes": 1084,
+      "sha256": "1416c0516b2877a69fea4d8a16af807666e1f72eebbe961f9748b197c5f6e3c8"
+    },
+    {
+      "archivePath": "runtime/ocr/bin/licenses/PaddleOCR-Apache-2.0.txt",
+      "path": "licenses/PaddleOCR-Apache-2.0.txt",
+      "bytes": 11577,
+      "sha256": "8ae60061cdd89d5b70a5d71b2816ecc0da0bee21947688bff4b39928512a45af"
+    },
+    {
+      "localPath": "NOTICE.md",
+      "path": "licenses/NOTICE.md",
+      "bytes": 1734,
+      "sha256": "a146d44b452e54b6ed5e02a125bb4e072608d01741726f1514c4bfc7cec62b89"
+    },
+    {
+      "localPath": "libloading-ISC.txt",
+      "path": "licenses/libloading-ISC.txt",
+      "bytes": 736,
+      "sha256": "b29f8b01452350c20dd1af16ef83b598fea3053578ccc1c7a0ef40e57be2620f"
+    },
+    {
+      "localPath": "ort-and-ort-sys-MIT.txt",
+      "path": "licenses/ort-and-ort-sys-MIT.txt",
+      "bytes": 1107,
+      "sha256": "6bba08de46289c40986a2e6b310e2da61fcea33b3c112c8320f6093f8f9cb71b"
+    },
+    {
+      "localPath": "smallvec-MIT.txt",
+      "path": "licenses/smallvec-MIT.txt",
+      "bytes": 1072,
+      "sha256": "0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9"
+    },
+    {
+      "localPath": "windows-link-MIT.txt",
+      "path": "licenses/windows-link-MIT.txt",
+      "bytes": 1141,
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    }
+  ]
+}
