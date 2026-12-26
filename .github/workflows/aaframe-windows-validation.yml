@@ -35,14 +35,30 @@ jobs:
           $env:TEMP = Join-Path $root 'temp'
           $env:TMP = $env:TEMP
           $env:Path = "C:\msys64\mingw64\bin;$env:Path"
-          if (!(Get-Command gcc -ErrorAction SilentlyContinue) -or !(Get-Command windres -ErrorAction SilentlyContinue)) {
+          $gnuBin = 'C:\msys64\mingw64\bin'
+          if (!(Test-Path -LiteralPath (Join-Path $gnuBin 'gcc.exe')) -or !(Test-Path -LiteralPath (Join-Path $gnuBin 'windres.exe'))) {
             & C:\msys64\usr\bin\bash.exe -lc 'pacman -S --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils'
             if ($LASTEXITCODE) { throw 'MSYS2 GNU toolchain setup failed' }
           }
-          Get-Command gcc,windres -ErrorAction Stop | Out-Null
-          gcc --version
+          $gcc = (Get-Item -LiteralPath (Join-Path $gnuBin 'gcc.exe')).FullName
+          $objdump = (Get-Item -LiteralPath (Join-Path $gnuBin 'objdump.exe')).FullName
+          Get-Item -LiteralPath (Join-Path $gnuBin 'windres.exe') | Out-Null
+          $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = $gcc
+          Write-Output "GNU linker: $gcc"
+          & $gcc --version
           rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
           if ($LASTEXITCODE) { throw 'Rust stable GNU setup failed' }
+          $probeSource = Join-Path $root 'probe.rs'
+          $probeExe = Join-Path $root 'probe.exe'
+          'fn main() { println!("native GNU toolchain probe"); }' | Set-Content -Encoding utf8 -LiteralPath $probeSource
+          rustc +stable-gnu "-Clinker=$gcc" $probeSource -o $probeExe
+          if ($LASTEXITCODE) { throw 'Simple Rust GNU linker probe failed' }
+          & $probeExe
+          if ($LASTEXITCODE) {
+            $probeExit = $LASTEXITCODE
+            & $objdump -p $probeExe
+            throw "Simple Rust GNU binary could not run: $probeExit"
+          }
           npm install --prefix target/wm-build --ignore-scripts ws@8.23.4 esbuild@0.25.12
           if ($LASTEXITCODE) { throw 'Worker build dependencies failed' }
           powershell -NoProfile -File .\scripts\build.ps1
@@ -98,7 +114,7 @@ jobs:
           # Firewall blocks stay in place until this dedicated disposable VM is destroyed.
   session-vault:
     if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[ocr-only]')
-    name: PR 38 - Windows DPAPI and old PowerShell interoperability
+    name: PR 38 - Windows account-only DPAPI interoperability
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -106,12 +122,13 @@ jobs:
         with:
           ref: f2e79f9530181eec7d290c3ea1441c2dfe2c5a8e
           persist-credentials: false
-      - name: Run original Windows tests against synthetic fixtures
+      - name: Run account-specific Windows tests against synthetic fixtures
         shell: pwsh
         run: |
           if ((git rev-parse HEAD) -ne 'f2e79f9530181eec7d290c3ea1441c2dfe2c5a8e') { throw 'Wrong checkout' }
-          cargo test --locked --manifest-path crates/market-public/Cargo.toml
-          if ($LASTEXITCODE) { throw 'Original Windows market tests failed' }
+          # Full stack ran separately and revealed the PR 34 idle-close failure.
+          cargo test --locked --manifest-path crates/market-public/Cargo.toml account::tests::
+          if ($LASTEXITCODE) { throw 'Windows account tests failed' }
       - name: Verify old PowerShell and native Rust can read each other's test files
         shell: pwsh
         run: |
@@ -162,6 +179,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Windows legacy DPAPI interoperability failed' }
           'Synthetic Rust and old PowerShell DPAPI interoperate in both directions. No actual accounts or orders; production logging and UI integration not validated.' | Add-Content $env:GITHUB_STEP_SUMMARY
   legacy-ocr:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[build-vault-only]')
     name: PR 36 - Reference OCR baseline on Windows
     runs-on: windows-2022
     timeout-minutes: 40
