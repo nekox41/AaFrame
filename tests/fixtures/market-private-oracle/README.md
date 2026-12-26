@@ -2,6 +2,7 @@
 
 Baseline: master f170bd938ec28d43190447946ec392594ee59738, original
 worker/wm-worker.cjs, worker/wm-public.cjs, worker/rivens.cjs and src/prices.rs.
+The oracle checks SHA-256 for all three f170bd9 worker sources (after CRLF-to-LF normalization) before evaluating any of them; it evaluates the checked in-memory contents only. The VM is for mocking, not a sandbox for untrusted JavaScript.
 Native candidate must be the exact merged/integration commit, never the main
 branch by name alone.
 

@@ -2,12 +2,27 @@
 // fetch, vault, child process or filesystem access from the loaded worker.
 const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
+const {createHash}=require('node:crypto')
 const path=require('node:path')
 const vm=require('node:vm')
 const {EventEmitter}=require('node:events')
 assert.ok(process.argv[2], 'Pass a separate legacy checkout at f170bd9; never run a live application')
 const root=path.resolve(process.argv[2])
-const token='TEST_ONLY_SYNTHETIC_TOKEN'
+// Verify the entire reviewed set before executing any module, then run only
+// those exact in-memory strings. A Node VM is not a security sandbox for
+// arbitrary source. Permit Git's Windows CRLF checkout conversion only.
+const baseline={
+ 'wm-worker.cjs':'ecf1237e762b09a8ae04c8a7ff4e8b58a4ca0e3481de97c43eff91d511426dd7',
+ 'wm-public.cjs':'571bd2387d79c0e9fd1814c323869db2825c3b71f8dc32f1bec11a452adb1dcb',
+ 'rivens.cjs':'714da9f56c37e1ee49aac3dc8fbe8a85a01b2cf158cd3970f0dcbb6ff1a9257d'
+}
+const sources=new Map()
+for(const [name,sha] of Object.entries(baseline)){
+ const source=readFileSync(path.join(root,'worker',name),'utf8').replace(/\r\n/g,'\n')
+ if(createHash('sha256').update(source).digest('hex')!==sha)throw Error('Unexpected legacy baseline source: '+name)
+ sources.set(name,source)
+}
+const token='TEST_ONLY_SYNTHETIC_TOKEN' 
 const id='a'.repeat(24), rival='b'.repeat(24), auction='c'.repeat(24)
 const item={name:'Visi-critacan',type:'riven',weapon_url_name:'braton',polarity:'madurai',mod_rank:8,mastery_level:12,re_rolls:4,attributes:[{url_name:'multishot',value:12.5,positive:true},{url_name:'critical_chance',value:25,positive:true}]}
 const sockets=[]
@@ -23,11 +38,11 @@ const scope={Module:undefined,URLSearchParams,AbortSignal:{timeout:ms=>({ms})},f
  setTimeout:()=>{const id={};timers.add(id);return id},clearTimeout:id=>timers.delete(id)}
 const files=new Map()
 function load(name){
- assert.ok(['wm-worker.cjs','wm-public.cjs','rivens.cjs'].includes(name))
+ assert.ok(sources.has(name))
  if(files.has(name))return files.get(name)
  const module={exports:{}}
  const req=s=>s==='ws'?FakeSocket:s==='node:crypto'?{randomUUID:()=> 'synthetic-id'}:s==='./rivens.cjs'?load('rivens.cjs'):bad()
- vm.runInNewContext('(function(require,module){'+readFileSync(path.join(root,'worker',name),'utf8')+'\n})',scope)(req,module)
+ vm.runInNewContext('(function(require,module){'+sources.get(name)+'\n})',scope)(req,module)
  files.set(name,module.exports);return module.exports
 }
 const clone=v=>JSON.parse(JSON.stringify(v))
