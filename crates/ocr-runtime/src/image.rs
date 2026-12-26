@@ -12,6 +12,15 @@ pub(crate) struct Image {
     pub w: usize,
     pub h: usize,
 }
+impl Image {
+    pub(crate) fn from_rgb(rgb: Vec<u8>, w: usize, h: usize) -> Result<Self> {
+        let expected = pixels(w, h)?.checked_mul(3).ok_or_else(Error::limited)?;
+        if rgb.len() != expected {
+            return Err(Error::invalid("RGB8 截图字节长度不匹配"));
+        }
+        Ok(Self { rgb, w, h })
+    }
+}
 fn pixels(w: usize, h: usize) -> Result<usize> {
     w.checked_mul(h)
         .filter(|&n| n > 0 && n <= 40_000_000)

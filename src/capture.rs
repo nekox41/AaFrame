@@ -1,7 +1,4 @@
-use std::{
-    path::PathBuf,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 use windows::{
     core::{Error, Interface, Result, BOOL, PWSTR},
     Graphics::{
@@ -19,7 +16,14 @@ use windows::{
     },
 };
 
-pub struct Shot(pub PathBuf);
+pub struct Frame {
+    pub rgb: Vec<u8>,
+    pub width: usize,
+    pub height: usize,
+}
+#[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
+pub struct Shot(pub std::path::PathBuf);
+#[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
 impl Drop for Shot {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
@@ -64,7 +68,7 @@ unsafe extern "system" fn visit(hwnd: HWND, p: LPARAM) -> BOOL {
     }
     BOOL(1)
 }
-pub fn capture(deadline: Instant) -> Result<Shot> {
+pub fn capture(deadline: Instant) -> Result<Frame> {
     unsafe {
         RoInitialize(RO_INIT_MULTITHREADED)?;
         let result = frame(deadline, false).and_then(|s| s.ok_or_else(|| Error::from(E_FAIL)));
@@ -119,7 +123,7 @@ fn bar_shape() {
     }));
     assert!(!bars(2560, 1440, |_, _| 180));
 }
-unsafe fn frame(deadline: Instant, probe: bool) -> Result<Option<Shot>> {
+unsafe fn frame(deadline: Instant, probe: bool) -> Result<Option<Frame>> {
     let mut hwnd = HWND::default();
     let _ = EnumWindows(Some(visit), LPARAM(&mut hwnd as *mut HWND as isize));
     if hwnd.0.is_null() {
@@ -190,6 +194,12 @@ unsafe fn frame(deadline: Instant, probe: bool) -> Result<Option<Shot>> {
     ctx.CopyResource(&dst, &tex);
     let mut map = D3D11_MAPPED_SUBRESOURCE::default();
     ctx.Map(&dst, 0, D3D11_MAP_READ, 0, Some(&mut map))?;
+    if map.pData.is_null() || (map.RowPitch as usize) < w as usize * 4 {
+        ctx.Unmap(&dst, 0);
+        f.Close()?;
+        pool.Close()?;
+        return Err(Error::from(E_FAIL));
+    }
     if probe {
         let hit = bars(w as usize, h as usize, |x, y| {
             let px = (map.pData as *const u8).add(y * map.RowPitch as usize + x * 4);
@@ -204,19 +214,54 @@ unsafe fn frame(deadline: Instant, probe: bool) -> Result<Option<Shot>> {
             Err(Error::from(E_FAIL))
         };
     }
-    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    // The same decoded-image budget used by the OCR worker, before allocation.
+    let count = (w as usize)
+        .checked_mul(h as usize)
+        .filter(|&n| n <= 40_000_000)
+        .and_then(|n| n.checked_mul(3));
+    let Some(count) = count else {
+        ctx.Unmap(&dst, 0);
+        f.Close()?;
+        pool.Close()?;
+        return Err(Error::from(E_INVALIDARG));
+    };
+    let mut rgb = Vec::new();
+    if rgb.try_reserve_exact(count).is_err() {
+        ctx.Unmap(&dst, 0);
+        f.Close()?;
+        pool.Close()?;
+        return Err(Error::from(E_OUTOFMEMORY));
+    }
     for y in 0..h {
         let row = std::slice::from_raw_parts(
             (map.pData as *const u8).add((y * map.RowPitch) as usize),
             w as usize * 4,
         );
-        for px in row.chunks_exact(4) {
-            rgb.extend_from_slice(&[px[2], px[1], px[0]])
-        }
+        append_rgb(row, &mut rgb);
     }
     ctx.Unmap(&dst, 0);
     f.Close()?;
     pool.Close()?;
+    Ok(Some(Frame {
+        rgb,
+        width: w as usize,
+        height: h as usize,
+    }))
+}
+fn append_rgb(row: &[u8], out: &mut Vec<u8>) {
+    for px in row.chunks_exact(4) {
+        out.extend_from_slice(&[px[2], px[1], px[0]]);
+    }
+}
+#[test]
+fn bgra_color_order_and_existing_rgb_buffer() {
+    let mut rgb = vec![1, 2, 3];
+    append_rgb(&[10, 20, 30, 255, 40, 50, 60, 0], &mut rgb);
+    assert_eq!(rgb, [1, 2, 3, 30, 20, 10, 60, 50, 40]);
+}
+// Only the explicit debug legacy adapter needs a temporary image file.
+#[cfg(all(feature = "legacy-ocr-dev", debug_assertions))]
+pub(crate) fn legacy_snapshot(frame: Frame) -> Result<Shot> {
     static ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
         "aa-wgc-{}-{}-{}.png",
@@ -226,15 +271,19 @@ unsafe fn frame(deadline: Instant, probe: bool) -> Result<Option<Shot>> {
     ));
     let file = std::fs::File::create_new(&path).map_err(|_| Error::from(E_FAIL))?;
     let shot = Shot(path);
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w, h);
+    let mut enc = png::Encoder::new(
+        std::io::BufWriter::new(file),
+        frame.width as u32,
+        frame.height as u32,
+    );
     enc.set_color(png::ColorType::Rgb);
     enc.set_compression(png::Compression::Fastest);
     let mut writer = enc.write_header().map_err(|_| Error::from(E_FAIL))?;
     writer
-        .write_image_data(&rgb)
+        .write_image_data(&frame.rgb)
         .map_err(|_| Error::from(E_FAIL))?;
     writer.finish().map_err(|_| Error::from(E_FAIL))?;
-    Ok(Some(shot))
+    Ok(shot)
 }
 
 fn layout(w: i32, h: i32, n: i32, dpi: f64) -> (i32, i32, i32, i32) {

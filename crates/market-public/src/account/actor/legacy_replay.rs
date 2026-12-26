@@ -62,10 +62,23 @@ impl log::Log for Recorder {
     fn flush(&self) {}
 }
 
-fn verify_http(mut socket: TcpStream, want: Value) {
+fn bounded_mock_io(socket: &TcpStream, timeout: Duration) {
+    // Windows accepted sockets can inherit the nonblocking listener mode.
+    // Timeout configuration alone does not clear that mode; the test server
+    // must explicitly enter blocking I/O before reading the client's first byte.
     socket
-        .set_read_timeout(Some(Duration::from_secs(3)))
-        .unwrap();
+        .set_nonblocking(false)
+        .expect("mock stream blocking mode");
+    socket
+        .set_read_timeout(Some(timeout))
+        .expect("mock stream read deadline");
+    socket
+        .set_write_timeout(Some(timeout))
+        .expect("mock stream write deadline");
+}
+
+fn verify_http(mut socket: TcpStream, want: Value) {
+    bounded_mock_io(&socket, Duration::from_secs(3));
     let mut reader = BufReader::new(&socket);
     let mut line = String::new();
     reader.read_line(&mut line).unwrap();
@@ -181,7 +194,7 @@ impl Drop for HttpFixture {
 
 fn accept(listener: &TcpListener) -> tungstenite::WebSocket<TcpStream> {
     let (s, _) = listener.accept().unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(8))).unwrap();
+    bounded_mock_io(&s, Duration::from_secs(8));
     let mut ws = accept_hdr(s, |req: &WsRequest, mut r: Response| {
         assert_eq!(req.uri().path(), "/socket");
         assert_eq!(req.headers()["sec-websocket-protocol"], "wfm");
@@ -397,9 +410,7 @@ fn one_private_foreground_command_does_not_queue_across_session_changes() {
     let (release, ready) = mpsc::sync_channel::<()>(1);
     let server = thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
-        socket
-            .set_read_timeout(Some(Duration::from_secs(3)))
-            .unwrap();
+        bounded_mock_io(&socket, Duration::from_secs(3));
         let mut buf = BufReader::new(&socket);
         let mut line = String::new();
         buf.read_line(&mut line).unwrap();
