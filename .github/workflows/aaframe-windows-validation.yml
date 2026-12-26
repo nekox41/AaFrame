@@ -113,24 +113,24 @@ jobs:
           }
           # Firewall blocks stay in place until this dedicated disposable VM is destroyed.
   session-vault:
-    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[ocr-only]') && !contains(github.event.head_commit.message, '[feed-only]') && !contains(github.event.head_commit.message, '[native-ocr-only]'))
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[vault-only]') || (!contains(github.event.head_commit.message, '[ocr-only]') && !contains(github.event.head_commit.message, '[feed-only]') && !contains(github.event.head_commit.message, '[native-ocr-only]'))
     name: PR 38 - Windows full stack and DPAPI interoperability
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: cc6534509f58a14b15643b4280c5f205c1d019c3
+          ref: b5141bec2e0bbdc5364984d90a69bb131b673bee
           persist-credentials: false
       - name: Run full integrated Windows tests with the feed fix and both market layers
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD) -ne 'cc6534509f58a14b15643b4280c5f205c1d019c3') { throw 'Wrong checkout' }
+          if ((git rev-parse HEAD) -ne 'b5141bec2e0bbdc5364984d90a69bb131b673bee') { throw 'Wrong checkout' }
           cargo test --locked --manifest-path crates/market-public/Cargo.toml
           if ($LASTEXITCODE) { throw 'Windows full market stack failed' }
-          for ($i = 1; $i -le 3; $i++) {
-            cargo test --locked --manifest-path crates/market-public/Cargo.toml paused_and_idle_connections_cancel_and_stop_without_late_delivery
-            if ($LASTEXITCODE) { throw "Integrated idle regression failed in trial $i" }
+          for ($i = 1; $i -le 5; $i++) {
+            cargo test --locked --manifest-path crates/market-public/Cargo.toml matching_status_ack_required
+            if ($LASTEXITCODE) { throw "Private quiet-refresh/status regression failed in trial $i" }
           }
       - name: Verify old PowerShell and native Rust can read each other's test files
         shell: pwsh
@@ -286,7 +286,7 @@ jobs:
           - kind: det
             head: 62ccc2e5c493411f46d5974c4db499823df471e8
           - kind: rec
-            head: f239ff7100fa3cfd7fdab0f6782d7a60826c7527
+            head: 48daf204fc875cc204b354804b6084b809224640
     env:
       AA_TEST_KIND: ${{ matrix.kind }}
       AA_TEST_HEAD: ${{ matrix.head }}
@@ -300,6 +300,12 @@ jobs:
         with:
           ref: feba730bf2ef3bf38dc1df261047929a85efb3ca
           path: reference
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: matrix.kind == 'det'
+        with:
+          ref: 48daf204fc875cc204b354804b6084b809224640
+          path: diag-rec
           persist-credentials: false
       - name: Lock dependencies and build Windows test driver
         shell: pwsh
@@ -338,6 +344,12 @@ jobs:
           if ($LASTEXITCODE) { throw 'Windows native compare driver did not build' }
           $exe = Join-Path $crateDir "target/release/examples/$driver.exe"
           @("AA_NATIVE_OCR=$ocr", "AA_NATIVE_DLL=$dll", "AA_NATIVE_PYTHON=$python", "AA_NATIVE_FONT=$font", "AA_NATIVE_EXE=$exe") | Add-Content $env:GITHUB_ENV
+          if ($env:AA_TEST_KIND -eq 'det') {
+            $diag = (Resolve-Path diag-rec/crates/ocr-rec).Path
+            cargo build --locked --release --example parity --manifest-path (Join-Path $diag 'Cargo.toml')
+            if ($LASTEXITCODE) { throw 'Windows native diagnostic rec driver did not build' }
+            "AA_CI_REC_EXE=$(Join-Path $diag 'target/release/examples/parity.exe')" | Add-Content $env:GITHUB_ENV
+          }
       - name: Run real models using synthetic input without egress
         shell: pwsh
         run: |
@@ -352,13 +364,43 @@ jobs:
           if ($LASTEXITCODE) { throw 'No base Python executable' }
           if (@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -eq 'False').Count) { throw 'Inactive firewall policy; not running old runtime' }
           $group = 'AaFrame model parity ' + [guid]::NewGuid()
-          foreach ($program in @($python, $basePython, $exe) | Select-Object -Unique) {
+          foreach ($program in @($python, $basePython, $exe, $env:AA_CI_REC_EXE) | Where-Object { $_ } | Select-Object -Unique) {
             if (!(Test-Path -LiteralPath $program -PathType Leaf)) { throw 'Missing native parity executable' }
             New-NetFirewallRule -DisplayName "$group $(Split-Path $program -Leaf)" -Group $group -Program $program -Direction Outbound -Action Block -Enabled True -Profile Any | Out-Null
           }
           $env:Path = "$(Split-Path $dll -Parent);$env:Path"
           if ($env:AA_TEST_KIND -eq 'det') {
             $compare = (Resolve-Path native/crates/ocr-det/validation/compare.py).Path
+            $source = Get-Content -LiteralPath $compare -Raw
+            $anchor = '                    mae.append(float(np.abs(other.astype(float)-ref.astype(float)).mean()))'
+            if (!$source.Contains($anchor)) { throw 'Detector diagnostic anchor changed' }
+            $diagnostic = @'
+                              if case == "riven-zarr-1440p":
+                                  import os
+                                  from rapidocr.ch_ppocr_rec.typings import TextRecInput
+                                  imgs = [np.ascontiguousarray(pix[:, :, ::-1]) for pix in (ref, crop)]
+                                  texts = old.text_rec(TextRecInput(img=imgs, return_word_box=False))
+                                  d = temp / f"diagnostic-{j}"
+                                  d.mkdir()
+                                  for k, rgb in enumerate((ref, crop)):
+                                      (d / f"{k}.rgb").write_bytes(rgb.tobytes())
+                                  (d / "cases.txt").write_bytes(("\n".join(f"{img.shape[1]} {img.shape[0]}" for img in (ref, crop))).encode("ascii"))
+                                  candidate = subprocess.run([os.environ["AA_CI_REC_EXE"], str(args.library), str(model.parent), str(d)], capture_output=True, text=True, timeout=120)
+                                  rust_read = []
+                                  if candidate.returncode == 0:
+                                      for log in candidate.stdout.splitlines():
+                                          score, txt = log.split("\t")
+                                          rust_read.append([bytes.fromhex(txt).decode("utf-8"), float(score)])
+                                  print("RIVEN_DIAGNOSTIC " + json.dumps({
+                                      "row": j, "old_quad": boxes[j].tolist(), "rust_quad": q.tolist(),
+                                      "old_crop_shape": list(ref.shape), "rust_crop_shape": list(crop.shape),
+                                      "mae": round(mae[-1], 6),
+                                      "legacy_read_old_and_rust_crops": [[t, float(c)] for t, c in zip(texts.txts, texts.scores)],
+                                      "rust_read_old_and_rust_crops": rust_read,
+                                      "rust_rec_exit": candidate.returncode
+                                  }))
+          '@
+            $source.Replace($anchor, $anchor + [Environment]::NewLine + $diagnostic) | Set-Content -LiteralPath $compare -Encoding utf8 -NoNewline
             & $python $compare --fixtures (Join-Path $root 'fixtures') --font $font --ocr-root $ocr --library $dll --exe $exe
           } else {
             & $python native/crates/ocr-rec/tests/parity.py $ocr $dll $exe $font
