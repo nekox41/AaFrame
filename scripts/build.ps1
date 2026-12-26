@@ -41,13 +41,25 @@ try {
  try {
   cargo +stable-gnu test --locked -q
   if($LASTEXITCODE){throw "Inventory tests failed"}
-  cargo +stable-gnu build --locked -q
-  if($LASTEXITCODE){throw "Cargo failed"}
+  cargo +stable-gnu build --release --locked --target-dir target -q
+  if($LASTEXITCODE){throw "Cargo release build failed"}
+
+  $release=Join-Path $stage 'target/release'
+  $exe=Join-Path $release 'aa-warframe.exe'
+  $loader=Join-Path $release 'WebView2Loader.dll'
+  foreach($artifact in $exe,$loader){
+   if(!(Test-Path -LiteralPath $artifact -PathType Leaf)){throw "Missing release artifact: $artifact"}
+  }
   $out=Join-Path $repoRoot 'target/model'
   New-Item -ItemType Directory -Force -Path $out | Out-Null
   New-Item -ItemType Directory -Force -Path "$out/runtime" | Out-Null
   Copy-Item -LiteralPath "$repoRoot/src/wm-worker.cjs" -Destination "$out/runtime/wm-worker.cjs" -Force
   & "$PSScriptRoot/pack-ocr.ps1"
-  Copy-Item target/debug/aa-warframe.exe,target/debug/WebView2Loader.dll $out -Force
+  $previous=Join-Path $out 'aa-warframe.exe'
+  if(Test-Path -LiteralPath $previous -PathType Leaf){
+   Write-Output ("Previous aa-warframe.exe: {0} bytes" -f (Get-Item -LiteralPath $previous).Length)
+  }
+  Copy-Item -LiteralPath $exe,$loader -Destination $out -Force
+  Write-Output ("Release aa-warframe.exe: {0} bytes" -f (Get-Item -LiteralPath $previous).Length)
  }finally{Pop-Location}
 }finally{if($drive){subst.exe $drive /D}}
