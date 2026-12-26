@@ -7,7 +7,7 @@ fn main() -> Result<()> {
         return Err("usage: compare ORT_LIBRARY DET_MODEL CASES_TSV NEW_OUTPUT_DIR".into());
     }
     let runtime = ort::init_from(&args[1])?.with_telemetry(false).build()?;
-    let mut det = Detector::open(&runtime, &args[2])?;
+    let mut det = Detector::open_bytes(&runtime, &fs::read(&args[2])?)?;
     let out = PathBuf::from(&args[4]);
     fs::create_dir(&out)?;
     for row in fs::read_to_string(&args[3])?.lines() {
