@@ -1,140 +1,87 @@
 name: AaFrame Windows validation
 on:
-  push:
-    branches: [ci/windows-validation]
-    paths: ['.github/workflows/aaframe-windows-validation.yml']
+  pull_request:
+    paths:
+      - '.github/workflows/aaframe-windows-validation.yml'
+      - 'crates/**'
+      - 'scripts/ocr-baseline/**'
+      - 'tests/**'
+      - 'src/**'
+      - 'worker/**'
+      - 'web/**'
   workflow_dispatch:
+    inputs:
+      candidate:
+        description: 'Candidate commit SHA, tag or branch (blank tests the workflow ref)'
+        type: string
+        required: false
+      suite:
+        description: 'Choose one Windows test suite. None publishes releases.'
+        type: choice
+        default: tests
+        options:
+          - tests
+          - market
+          - legacy-ocr
+          - native-det
+          - native-rec
 permissions:
   contents: read
 jobs:
-  release-build:
-    if: github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message, '[vault-only]') && (!contains(github.event.head_commit.message, '[ocr-only]') && !contains(github.event.head_commit.message, '[feed-only]') && !contains(github.event.head_commit.message, '[native-ocr-only]')))
-    name: PR 30 - Windows Release build and WebView2
-    runs-on: windows-2022
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: e0b3f617f64c5bef8ac3d9b6131b7fc31f18352f
-          persist-credentials: false
-      - name: Build with verified reference OCR assets and record sizes
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if ((git rev-parse HEAD) -ne 'e0b3f617f64c5bef8ac3d9b6131b7fc31f18352f') { throw 'Wrong checkout' }
-          $root = Join-Path $env:RUNNER_TEMP 'aaframe-build'
-          New-Item -ItemType Directory -Path $root, (Join-Path $root 'legacy'), (Join-Path $root 'temp') | Out-Null
-          $oldZip = Join-Path $root 'legacy.zip'
-          Invoke-WebRequest 'https://github.com/nekox41/AaFrame/releases/download/v0.2.21/AaFrame-v0.2.21-windows-x64.zip' -OutFile $oldZip
-          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $oldZip).Hash -ne 'A306C9B52C4A4AAAE04489607EBEA70207B6DF49EF0B37EF043F387DDE002359') { throw 'Unexpected reference ZIP hash' }
-          Expand-Archive -LiteralPath $oldZip -DestinationPath (Join-Path $root 'legacy')
-          $oldExe = @(Get-ChildItem -LiteralPath (Join-Path $root 'legacy') -Recurse -File -Filter 'aa-warframe.exe')
-          if ($oldExe.Count -ne 1) { throw 'Unexpected old EXE layout' }
-          $env:AA_OCR_ROOT = Join-Path $oldExe[0].DirectoryName 'runtime'
-          if (!(Test-Path -LiteralPath (Join-Path $env:AA_OCR_ROOT 'ocr/worker.py'))) { throw 'Old reference runtime does not provide pack-ocr inputs' }
-          $env:TEMP = Join-Path $root 'temp'
-          $env:TMP = $env:TEMP
-          $env:Path = "C:\msys64\mingw64\bin;$env:Path"
-          $gnuBin = 'C:\msys64\mingw64\bin'
-          if (!(Test-Path -LiteralPath (Join-Path $gnuBin 'gcc.exe')) -or !(Test-Path -LiteralPath (Join-Path $gnuBin 'windres.exe'))) {
-            & C:\msys64\usr\bin\bash.exe -lc 'pacman -S --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils'
-            if ($LASTEXITCODE) { throw 'MSYS2 GNU toolchain setup failed' }
-          }
-          $gcc = (Get-Item -LiteralPath (Join-Path $gnuBin 'gcc.exe')).FullName
-          $objdump = (Get-Item -LiteralPath (Join-Path $gnuBin 'objdump.exe')).FullName
-          Get-Item -LiteralPath (Join-Path $gnuBin 'windres.exe') | Out-Null
-          $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = $gcc
-          Write-Output "GNU linker: $gcc"
-          & $gcc --version
-          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
-          if ($LASTEXITCODE) { throw 'Rust stable GNU setup failed' }
-          $probeSource = Join-Path $root 'probe.rs'
-          $probeExe = Join-Path $root 'probe.exe'
-          'fn main() { println!("native GNU toolchain probe"); }' | Set-Content -Encoding utf8 -LiteralPath $probeSource
-          rustc +stable-gnu "-Clinker=$gcc" $probeSource -o $probeExe
-          if ($LASTEXITCODE) { throw 'Simple Rust GNU linker probe failed' }
-          & $probeExe
-          if ($LASTEXITCODE) {
-            $probeExit = $LASTEXITCODE
-            & $objdump -p $probeExe
-            throw "Simple Rust GNU binary could not run: $probeExit"
-          }
-          npm install --prefix target/wm-build --ignore-scripts ws@8.23.4 esbuild@0.25.12
-          if ($LASTEXITCODE) { throw 'Worker build dependencies failed' }
-          powershell -NoProfile -File .\scripts\build.ps1
-          if ($LASTEXITCODE) { throw 'Windows build.ps1 failed' }
-          $out = (Resolve-Path 'target/model').Path
-          $newExe = Get-Item -LiteralPath (Join-Path $out 'aa-warframe.exe')
-          $loader = Get-Item -LiteralPath (Join-Path $out 'WebView2Loader.dll')
-          $releaseExe = Join-Path $env:TEMP 'aa-warframe-local-build/target/release/aa-warframe.exe'
-          if ((Get-FileHash -LiteralPath $newExe.FullName).Hash -ne (Get-FileHash -LiteralPath $releaseExe).Hash) { throw 'Packaged EXE differs from Cargo Release artifact' }
-          $newZip = Join-Path $root 'candidate.zip'
-          tar.exe -a -c -f $newZip -C $out .
-          if ($LASTEXITCODE) { throw 'Candidate ZIP creation failed' }
-          $oldUnpacked = (Get-ChildItem -LiteralPath $oldExe[0].DirectoryName -Force -Recurse -File | Measure-Object Length -Sum).Sum
-          $newUnpacked = (Get-ChildItem -LiteralPath $out -Force -Recurse -File | Measure-Object Length -Sum).Sum
-          @("### PR 30 Windows build", "Reference / candidate EXE bytes: $($oldExe[0].Length) / $($newExe.Length)", "Reference / candidate ZIP bytes: $((Get-Item -LiteralPath $oldZip).Length) / $((Get-Item -LiteralPath $newZip).Length) (zip compressors may differ)", "Reference / candidate unpacked bytes: $oldUnpacked / $newUnpacked", "WebView2Loader bytes: $($loader.Length)", "Legacy OCR runtime is retained for this comparison; not a Rust OCR release.") | Add-Content $env:GITHUB_STEP_SUMMARY
-      - name: Isolated native startup smoke
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $wvDir = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft/EdgeWebView/Application'
-          $wv = @(Get-ChildItem -LiteralPath $wvDir -Filter msedgewebview2.exe -Force -Recurse -File -ErrorAction SilentlyContinue)
-          if ($wv.Count -eq 0) { throw 'No runner WebView2 runtime. This is not a passed native launch.' }
-          $root = Join-Path $env:RUNNER_TEMP 'aaframe-build'
-          $env:APPDATA = Join-Path $root 'test-roaming'
-          $env:LOCALAPPDATA = Join-Path $root 'test-local'
-          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $root 'test-webview'
-          $env:TEMP = Join-Path $root 'temp'
-          $env:TMP = $env:TEMP
-          New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA,$env:WEBVIEW2_USER_DATA_FOLDER -Force | Out-Null
-          $out = (Resolve-Path 'target/model').Path
-          $exe = Join-Path $out 'aa-warframe.exe'
-          $programs = @($exe, (Join-Path $out 'runtime/node.exe'), "$env:SystemRoot\System32\curl.exe", "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe") + @($wv.FullName) + @(Get-ChildItem -LiteralPath (Join-Path $out 'runtime') -Filter python.exe -File -Recurse | ForEach-Object FullName)
-          $group = 'AaFrame build validation ' + [guid]::NewGuid()
-          $proc = $null
-          try {
-            foreach ($path in $programs | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique) {
-              New-NetFirewallRule -DisplayName "$group $(Split-Path $path -Leaf)" -Group $group -Program $path -Direction Outbound -Action Block -Enabled True -Profile Any | Out-Null
-            }
-            $proc = Start-Process -FilePath $exe -WorkingDirectory $out -WindowStyle Hidden -PassThru
-            $seen = $false
-            for ($i=0; $i -lt 40; $i++) {
-              $proc.Refresh()
-              if ($proc.HasExited) { throw "App exited during smoke: $($proc.ExitCode)" }
-              $children = Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe'" | Where-Object { $_.ParentProcessId -eq $proc.Id }
-              if ($children) { $seen = $true; break }
-              Start-Sleep -Milliseconds 500
-            }
-            if (!$seen) { throw 'No WebView2 child from candidate; native launch proof not obtained' }
-            'Started the candidate and saw its WebView2 child in a clean Windows VM. No game, overlay or interactive UI check.' | Add-Content $env:GITHUB_STEP_SUMMARY
-          } finally {
-            if ($proc -and !$proc.HasExited) { Stop-Process -Id $proc.Id }
-          }
-          # Firewall blocks stay in place until this dedicated disposable VM is destroyed.
-  session-vault:
-    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[vault-only]') || (!contains(github.event.head_commit.message, '[ocr-only]') && !contains(github.event.head_commit.message, '[feed-only]') && !contains(github.event.head_commit.message, '[native-ocr-only]'))
-    name: PR 38 - Windows full stack and DPAPI interoperability
+  tests:
+    if: github.event_name == 'pull_request' || inputs.suite == 'tests'
+    name: Windows focused regression tests
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: b5141bec2e0bbdc5364984d90a69bb131b673bee
+          ref: ${{ inputs.candidate || github.sha }}
           persist-credentials: false
-      - name: Run full integrated Windows tests with the feed fix and both market layers
+      - name: Record tested revision
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD) -ne 'b5141bec2e0bbdc5364984d90a69bb131b673bee') { throw 'Wrong checkout' }
+          $revision = git rev-parse HEAD
+          if ($LASTEXITCODE) { throw 'Cannot determine tested revision' }
+          "Tested revision: $revision" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - name: Run Node unit tests and native Windows market tests
+        shell: pwsh
+        run: |
+          node --test tests/*.test.cjs
+          if ($LASTEXITCODE) { throw 'Node unit tests failed' }
+          cargo test --locked --manifest-path crates/market-public/Cargo.toml
+          if ($LASTEXITCODE) { throw 'Windows market tests failed' }
+  session-vault:
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'market'
+    name: Windows market and legacy DPAPI interoperability
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.candidate || github.sha }}
+          persist-credentials: false
+      - name: Record tested revision
+        shell: pwsh
+        run: |
+          $revision = git rev-parse HEAD
+          if ($LASTEXITCODE) { throw 'Cannot determine tested revision' }
+          "Tested revision: $revision" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      - name: Run Windows market and repeated idle socket regressions
+        shell: pwsh
+        run: |
           cargo test --locked --manifest-path crates/market-public/Cargo.toml
           if ($LASTEXITCODE) { throw 'Windows full market stack failed' }
           for ($i = 1; $i -le 5; $i++) {
+            cargo test --locked --manifest-path crates/market-public/Cargo.toml paused_and_idle_connections_cancel_and_stop_without_late_delivery
+            if ($LASTEXITCODE) { throw "Public idle socket close failed in trial $i" }
             cargo test --locked --manifest-path crates/market-public/Cargo.toml matching_status_ack_required
             if ($LASTEXITCODE) { throw "Private quiet-refresh/status regression failed in trial $i" }
           }
       - name: Verify old PowerShell and native Rust can read each other's test files
         shell: pwsh
         run: |
+          if (!(Test-Path -LiteralPath worker/wm-vault.cjs)) { throw 'Historical PowerShell vault is not available at this candidate; this interop check requires it' }
           $additional = @'
           #[cfg(windows)]
           #[test]
@@ -191,22 +138,27 @@ jobs:
           Add-Content -LiteralPath crates/market-public/src/account/tests.rs -Value ([Environment]::NewLine + $additional)
           cargo test --locked --manifest-path crates/market-public/Cargo.toml ci_legacy_powershell_dpapi_interop
           if ($LASTEXITCODE) { throw 'Windows legacy DPAPI interoperability failed' }
-          'Synthetic Rust and old PowerShell DPAPI interoperate in both directions. No actual accounts or orders; production logging and UI integration not validated.' | Add-Content $env:GITHUB_STEP_SUMMARY
+          'Synthetic Rust and old PowerShell DPAPI interoperate in both directions. No actual accounts or orders; production logging and UI integration not validated.' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
   legacy-ocr:
-    if: github.event_name == 'workflow_dispatch' || (!contains(github.event.head_commit.message, '[vault-only]') && (!contains(github.event.head_commit.message, '[build-vault-only]') && !contains(github.event.head_commit.message, '[feed-only]') && !contains(github.event.head_commit.message, '[native-ocr-only]')))
-    name: PR 36 - Reference OCR baseline on Windows
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'legacy-ocr'
+    name: Pinned legacy OCR baseline (not the candidate engine)
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: feba730bf2ef3bf38dc1df261047929a85efb3ca
+          ref: ${{ inputs.candidate || github.sha }}
           persist-credentials: false
+      - name: Record tested revision
+        shell: pwsh
+        run: |
+          $revision = git rev-parse HEAD
+          if ($LASTEXITCODE) { throw 'Cannot determine tested revision' }
+          "Tested revision: $revision" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
       - name: Prepare pinned published runtime and synthetic screenshots
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ((git rev-parse HEAD) -ne 'feba730bf2ef3bf38dc1df261047929a85efb3ca') { throw 'Wrong checkout' }
           $root = Join-Path $env:RUNNER_TEMP 'aaframe-reference'
           New-Item -ItemType Directory -Path $root, (Join-Path $root 'legacy') | Out-Null
           $zip = Join-Path $root 'legacy.zip'
@@ -248,70 +200,31 @@ jobs:
           node scripts/ocr-baseline/replay.cjs --runtime $runtime --manifest (Join-Path $root 'fixtures/manifest.json') --output $output --label v0.2.21-windows-ci --runs 3
           if ($LASTEXITCODE) { throw 'Legacy Windows baseline replay did not finish' }
           $doc = Get-Content -LiteralPath $output -Raw | ConvertFrom-Json
-          '### PR 36 legacy Windows synthetic baseline' | Add-Content $env:GITHUB_STEP_SUMMARY
-          $doc | ConvertTo-Json -Depth 10 | Add-Content $env:GITHUB_STEP_SUMMARY
+          '### Legacy Windows synthetic baseline' | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          $doc | ConvertTo-Json -Depth 10 | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           # This measures the old engine, including misses. It is not a Rust OCR or real-game acceptance check.
-  feed-idle:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[feed-only]')
-    name: PR 41 - Windows WebSocket idle close
+  native-ocr:
+    if: github.event_name == 'workflow_dispatch' && (inputs.suite == 'native-det' || inputs.suite == 'native-rec')
+    name: Windows native OCR model parity
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 35
+    env:
+      AA_TEST_KIND: ${{ inputs.suite == 'native-det' && 'det' || 'rec' }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: fbab3b66dde2876f05ffbd0879b46144fd65e3c6
+          ref: ${{ inputs.candidate || github.sha }}
           persist-credentials: false
-      - name: Run exact Windows build and five independent targeted trials
+      - name: Record tested revision
         shell: pwsh
         run: |
-          if ((git rev-parse HEAD) -ne 'fbab3b66dde2876f05ffbd0879b46144fd65e3c6') { throw 'Wrong checkout' }
-          $manifest = 'crates/market-public/Cargo.toml'
-          cargo test --locked --manifest-path $manifest
-          if ($LASTEXITCODE) { throw 'Full Windows market tests failed' }
-          for ($i=1; $i -le 5; $i++) {
-            Write-Output "Windows idle close trial $i of 5"
-            cargo test --locked --manifest-path $manifest paused_and_idle_connections_cancel_and_stop_without_late_delivery
-            if ($LASTEXITCODE) { throw "Targeted Windows idle close failed in trial $i" }
-          }
-          'Windows full market suite and five isolated socket-closure trials passed on PR 41. Local synthetic WebSocket only.' | Add-Content $env:GITHUB_STEP_SUMMARY
-  native-ocr:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[native-ocr-only]')
-    name: Native OCR model parity (${{ matrix.kind }})
-    runs-on: windows-2022
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - kind: det
-            head: 62ccc2e5c493411f46d5974c4db499823df471e8
-          - kind: rec
-            head: 48daf204fc875cc204b354804b6084b809224640
-    env:
-      AA_TEST_KIND: ${{ matrix.kind }}
-      AA_TEST_HEAD: ${{ matrix.head }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ matrix.head }}
-          path: native
-          persist-credentials: false
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: feba730bf2ef3bf38dc1df261047929a85efb3ca
-          path: reference
-          persist-credentials: false
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        if: matrix.kind == 'det'
-        with:
-          ref: 48daf204fc875cc204b354804b6084b809224640
-          path: diag-rec
-          persist-credentials: false
+          $revision = git rev-parse HEAD
+          if ($LASTEXITCODE) { throw 'Cannot determine tested revision' }
+          "Tested revision: $revision" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
       - name: Lock dependencies and build Windows test driver
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ((git -C native rev-parse HEAD) -ne $env:AA_TEST_HEAD) { throw 'Wrong OCR checkout' }
           $root = Join-Path $env:RUNNER_TEMP 'aaframe-native'
           New-Item -ItemType Directory -Path $root, (Join-Path $root 'legacy') | Out-Null
           $zip = Join-Path $root 'legacy.zip'
@@ -330,13 +243,13 @@ jobs:
           }
           $venv = Join-Path $root 'venv'
           py -3.12 -m venv $venv
-          if ($LASTEXITCODE) { throw 'Python 3.12 not available' }
+          if ($LASTEXITCODE) { throw 'Python 3.12 not available on this Windows runner' }
           $python = Join-Path $venv 'Scripts/python.exe'
           & $python -m pip install rapidocr==3.10.0 onnxruntime==1.32.0 opencv-python-headless==4.14.0.94 Pillow==11.3.0
           if ($LASTEXITCODE) { throw 'Reference dependencies failed' }
-          & $python reference/scripts/ocr-baseline/fixtures.py --output (Join-Path $root 'fixtures') --font $font
+          & $python scripts/ocr-baseline/fixtures.py --output (Join-Path $root 'fixtures') --font $font
           if ($LASTEXITCODE) { throw 'Synthetic fixture generation failed' }
-          $crateDir = (Resolve-Path ("native/crates/ocr-" + $env:AA_TEST_KIND)).Path
+          $crateDir = (Resolve-Path ("crates/ocr-" + $env:AA_TEST_KIND)).Path
           $driver = if ($env:AA_TEST_KIND -eq 'det') { 'compare' } else { 'parity' }
           cargo test --locked --manifest-path (Join-Path $crateDir 'Cargo.toml')
           if ($LASTEXITCODE) { throw 'Windows OCR module tests failed' }
@@ -344,12 +257,6 @@ jobs:
           if ($LASTEXITCODE) { throw 'Windows native compare driver did not build' }
           $exe = Join-Path $crateDir "target/release/examples/$driver.exe"
           @("AA_NATIVE_OCR=$ocr", "AA_NATIVE_DLL=$dll", "AA_NATIVE_PYTHON=$python", "AA_NATIVE_FONT=$font", "AA_NATIVE_EXE=$exe") | Add-Content $env:GITHUB_ENV
-          if ($env:AA_TEST_KIND -eq 'det') {
-            $diag = (Resolve-Path diag-rec/crates/ocr-rec).Path
-            cargo build --locked --release --example parity --manifest-path (Join-Path $diag 'Cargo.toml')
-            if ($LASTEXITCODE) { throw 'Windows native diagnostic rec driver did not build' }
-            "AA_CI_REC_EXE=$(Join-Path $diag 'target/release/examples/parity.exe')" | Add-Content $env:GITHUB_ENV
-          }
       - name: Run real models using synthetic input without egress
         shell: pwsh
         run: |
@@ -364,46 +271,16 @@ jobs:
           if ($LASTEXITCODE) { throw 'No base Python executable' }
           if (@(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -eq 'False').Count) { throw 'Inactive firewall policy; not running old runtime' }
           $group = 'AaFrame model parity ' + [guid]::NewGuid()
-          foreach ($program in @($python, $basePython, $exe, $env:AA_CI_REC_EXE) | Where-Object { $_ } | Select-Object -Unique) {
+          foreach ($program in @($python, $basePython, $exe) | Where-Object { $_ } | Select-Object -Unique) {
             if (!(Test-Path -LiteralPath $program -PathType Leaf)) { throw 'Missing native parity executable' }
             New-NetFirewallRule -DisplayName "$group $(Split-Path $program -Leaf)" -Group $group -Program $program -Direction Outbound -Action Block -Enabled True -Profile Any | Out-Null
           }
           $env:Path = "$(Split-Path $dll -Parent);$env:Path"
           if ($env:AA_TEST_KIND -eq 'det') {
-            $compare = (Resolve-Path native/crates/ocr-det/validation/compare.py).Path
-            $source = Get-Content -LiteralPath $compare -Raw
-            $anchor = '                    mae.append(float(np.abs(other.astype(float)-ref.astype(float)).mean()))'
-            if (!$source.Contains($anchor)) { throw 'Detector diagnostic anchor changed' }
-            $diagnostic = @'
-                              if case == "riven-zarr-1440p":
-                                  import os
-                                  from rapidocr.ch_ppocr_rec.typings import TextRecInput
-                                  imgs = [np.ascontiguousarray(pix[:, :, ::-1]) for pix in (ref, crop)]
-                                  texts = old.text_rec(TextRecInput(img=imgs, return_word_box=False))
-                                  d = temp / f"diagnostic-{j}"
-                                  d.mkdir()
-                                  for k, rgb in enumerate((ref, crop)):
-                                      (d / f"{k}.rgb").write_bytes(rgb.tobytes())
-                                  (d / "cases.txt").write_bytes(("\n".join(f"{img.shape[1]} {img.shape[0]}" for img in (ref, crop))).encode("ascii"))
-                                  candidate = subprocess.run([os.environ["AA_CI_REC_EXE"], str(args.library), str(model.parent), str(d)], capture_output=True, text=True, timeout=120)
-                                  rust_read = []
-                                  if candidate.returncode == 0:
-                                      for log in candidate.stdout.splitlines():
-                                          score, txt = log.split("\t")
-                                          rust_read.append([bytes.fromhex(txt).decode("utf-8"), float(score)])
-                                  print("RIVEN_DIAGNOSTIC " + json.dumps({
-                                      "row": j, "old_quad": boxes[j].tolist(), "rust_quad": q.tolist(),
-                                      "old_crop_shape": list(ref.shape), "rust_crop_shape": list(crop.shape),
-                                      "mae": round(mae[-1], 6),
-                                      "legacy_read_old_and_rust_crops": [[t, float(c)] for t, c in zip(texts.txts, texts.scores)],
-                                      "rust_read_old_and_rust_crops": rust_read,
-                                      "rust_rec_exit": candidate.returncode
-                                  }))
-          '@
-            $source.Replace($anchor, $anchor + [Environment]::NewLine + $diagnostic) | Set-Content -LiteralPath $compare -Encoding utf8 -NoNewline
+            $compare = (Resolve-Path crates/ocr-det/validation/compare.py).Path
             & $python $compare --fixtures (Join-Path $root 'fixtures') --font $font --ocr-root $ocr --library $dll --exe $exe
           } else {
-            & $python native/crates/ocr-rec/tests/parity.py $ocr $dll $exe $font
+            & $python crates/ocr-rec/tests/parity.py $ocr $dll $exe $font
           }
           if ($LASTEXITCODE) { throw 'Windows reference model parity failed' }
-          "Windows native OCR module $env:AA_TEST_KIND validated against reference models. Not an end-to-end desktop or real-game validation." | Add-Content $env:GITHUB_STEP_SUMMARY
+          "Windows native OCR module $env:AA_TEST_KIND validated against reference models. Not an end-to-end desktop or real-game validation." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
