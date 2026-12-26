@@ -392,6 +392,163 @@ mod tests {
     }
 
     #[test]
+    fn actor_dispatches_confirmed_pin_delete_and_keeps_state_nonblocking() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use tungstenite::{
+            accept_hdr,
+            handshake::server::{Request, Response},
+            http::HeaderValue,
+            Message,
+        };
+        const TOKEN: &str = "synthetic-actor-mutation-token";
+        const ID: &str = "aaaaaaaaaaaaaaaaaaaaaaaa";
+        struct Saved;
+        impl Store for Saved {
+            fn load(&self) -> Result<Option<Secret>, Error> {
+                Secret::new(TOKEN.into(), "Synthetic".into(), "pc".into()).map(Some)
+            }
+            fn save(&self, _: &Secret) -> Result<(), Error> {
+                Ok(())
+            }
+            fn clear(&self) -> Result<(), Error> {
+                Ok(())
+            }
+        }
+        let http = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", http.local_addr().unwrap());
+        let http_thread = thread::spawn(move || {
+            let paths = [
+                "GET /v2/orders/my".into(),
+                format!("PATCH /v2/order/{ID}"),
+                format!("DELETE /v2/order/{ID}"),
+            ];
+            for (idx, path) in paths.into_iter().enumerate() {
+                let (mut socket, _) = http.accept().unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(4)))
+                    .unwrap();
+                let mut reader = BufReader::new(&socket);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                assert!(line.starts_with(&path));
+                let mut len = 0;
+                let mut auth = false;
+                loop {
+                    line.clear();
+                    if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if line.to_ascii_lowercase().starts_with("authorization:") {
+                        assert!(line.contains(TOKEN));
+                        auth = true;
+                    }
+                    if let Some((name, value)) = line.split_once(':') {
+                        if name.eq_ignore_ascii_case("content-length") {
+                            len = value.trim().parse().unwrap()
+                        }
+                    }
+                }
+                assert!(auth);
+                let mut body = vec![0; len];
+                reader.read_exact(&mut body).unwrap();
+                if idx == 1 {
+                    assert_eq!(
+                        serde_json::from_slice::<Value>(&body).unwrap(),
+                        json!({"platinum":43})
+                    );
+                }
+                let result = if idx == 0 {
+                    json!({"data":[{"id":ID,"visible":true,"platinum":50,"quantity":6,"perTrade":2}]}).to_string()
+                } else {
+                    "{}".into()
+                };
+                write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    result.len(),
+                    result
+                )
+                .unwrap();
+            }
+            http.set_nonblocking(true).unwrap();
+            // Any mistaken second mutation request drains the fixture or fails the
+            // expected body/path assertions above. Invalid ID is checked before HTTP.
+        });
+        let endpoint = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}/socket", endpoint.local_addr().unwrap());
+        let (started, ready) = mpsc::sync_channel(1);
+        let ws_thread = thread::spawn(move || {
+            let (s, _) = endpoint.accept().unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(8))).unwrap();
+            let mut ws = accept_hdr(s, |_: &Request, mut r: Response| {
+                r.headers_mut()
+                    .insert("sec-websocket-protocol", HeaderValue::from_static("wfm"));
+                Ok(r)
+            })
+            .unwrap();
+            let auth: Value = serde_json::from_str(ws.read().unwrap().to_text().unwrap()).unwrap();
+            assert_eq!(auth["payload"]["token"], TOKEN);
+            started.send(()).unwrap();
+            // Simulate slow sign-in ACK; state() must not wait on the actor's wire.
+            thread::sleep(Duration::from_millis(400));
+            ws.send(Message::Text(
+                json!({"route":"@wfm|event/status/set","payload":{"status":"ingame"}})
+                    .to_string()
+                    .into(),
+            ))
+            .unwrap();
+            match ws.read() {
+                Ok(Message::Close(_))
+                | Err(tungstenite::Error::ConnectionClosed)
+                | Err(tungstenite::Error::Protocol(
+                    tungstenite::error::ProtocolError::ResetWithoutClosingHandshake,
+                )) => {}
+                Err(tungstenite::Error::Io(e))
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::ConnectionReset
+                            | std::io::ErrorKind::ConnectionAborted
+                            | std::io::ErrorKind::UnexpectedEof
+                            | std::io::ErrorKind::BrokenPipe
+                    ) => {}
+                other => panic!("expected actual peer closure: {other:?}"),
+            }
+        });
+        let account = Account::make(
+            Arc::new(PublicMarket::with_agent(
+                base,
+                crate::agent(Duration::from_secs(2)).build(),
+                Duration::ZERO,
+            )),
+            Box::new(Saved),
+            wire::Status::new(url),
+        );
+        let actor = Actor::spawn(account).unwrap();
+        let call = |action: &str, change| actor.invoke(action.into(), None, None, change);
+        assert_eq!(call("restore", Value::Null)["connected"], true);
+        ready.recv_timeout(Duration::from_secs(3)).unwrap();
+        let start = Instant::now();
+        let before = call("state", Value::Null);
+        assert_eq!(before["status"], "");
+        assert!(
+            start.elapsed() < Duration::from_millis(250),
+            "state waited for WS ACK"
+        );
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while call("state", Value::Null)["status"] != "ingame" {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(call("orders", Value::Null)["orders"][0]["id"], ID);
+        assert_eq!(call("pin", json!({"id":ID,"platinum":43}))["ok"], true);
+        assert_eq!(call("delete", json!({"id":ID}))["ok"], true);
+        assert_eq!(call("delete", json!({"id":ID}))["error"], "请刷新订单");
+        assert_eq!(call("logout", Value::Null)["connected"], false);
+        http_thread.join().unwrap();
+        ws_thread.join().unwrap();
+    }
+
+    #[test]
     fn compiled_logging_guard_disallows_token_frame_debug() {
         assert!(Account::credentials_logging_protected());
     }
