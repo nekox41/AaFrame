@@ -3,12 +3,19 @@ on:
   pull_request:
     paths:
       - '.github/workflows/aaframe-windows-validation.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - 'tauri.conf.json'
+      - '.cargo/**'
+      - 'capabilities/**'
       - 'crates/**'
-      - 'scripts/ocr-baseline/**'
+      - 'scripts/**'
       - 'tests/**'
       - 'src/**'
       - 'worker/**'
-      - 'web/**'
+      - 'ui/**'
+      - 'runtime/**'
   workflow_dispatch:
     inputs:
       candidate:
@@ -44,13 +51,22 @@ jobs:
           $revision = git rev-parse HEAD
           if ($LASTEXITCODE) { throw 'Cannot determine tested revision' }
           "Tested revision: $revision" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
-      - name: Run Node unit tests and native Windows market tests
+      - name: Run Node unit tests and independent Windows Rust suites
         shell: pwsh
         run: |
           node --test tests/*.test.cjs
           if ($LASTEXITCODE) { throw 'Node unit tests failed' }
-          cargo test --locked --manifest-path crates/market-public/Cargo.toml
-          if ($LASTEXITCODE) { throw 'Windows market tests failed' }
+          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP 'aaframe-test-target'
+          foreach ($crate in @('market-public', 'ocr-det', 'ocr-rec', 'ocr-reward', 'ocr-riven-refinement')) {
+            Write-Output "Testing $crate (no external runtime or model)"
+            cargo test --locked --manifest-path "crates/$crate/Cargo.toml"
+            if ($LASTEXITCODE) { throw "Windows tests failed for $crate" }
+          }
+          $nameTests = Join-Path $env:RUNNER_TEMP 'aaframe-name-tests.exe'
+          rustc --edition 2021 --test src/ocr_name_match.rs -o $nameTests
+          if ($LASTEXITCODE) { throw 'Windows OCR name tests could not compile' }
+          & $nameTests
+          if ($LASTEXITCODE) { throw 'Windows OCR name tests failed' }
   session-vault:
     if: github.event_name == 'workflow_dispatch' && inputs.suite == 'market'
     name: Windows market and legacy DPAPI interoperability
