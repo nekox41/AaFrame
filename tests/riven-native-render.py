@@ -46,6 +46,11 @@ with sync_playwright() as p:
     weapon.press("Tab")
     search = page.locator("#rvFilters button.pink")
     assert page.locator('.rvPoles svg').count()==3
+    for pole, box in [('madurai','16.267 16.491'), ('vazarin','13.546 16.345'), ('naramon','18 18')]:
+        icon = page.locator(f'.rvPoles input[value="{pole}"] + span svg')
+        assert icon.get_attribute('viewBox') == '0 0 ' + box
+        assert icon.get_attribute('stroke') == 'none'
+        assert icon.locator('path').get_attribute('d').count('M') == (2 if pole == 'vazarin' else 1)
     page.locator('input[name=pol][value=madurai]').check()
     assert page.evaluate("new FormData(document.querySelector('#rvFilters form')).get('pol')")=='madurai'
     page.locator('input[name=pol][value=""]').check()

@@ -7,7 +7,7 @@
       <p>
         <a href="https://github.com/nekox41/AaFrame"><img alt="Stars" src="https://img.shields.io/github/stars/nekox41/AaFrame?style=flat-square&color=e7a3c3"></a>
         <a href="https://github.com/nekox41/AaFrame/blob/master/LICENSE"><img alt="License" src="https://img.shields.io/github/license/nekox41/AaFrame?style=flat-square&color=91a9cf"></a><br>
-        <a href="https://github.com/nekox41/AaFrame"><img alt="v0.7.0" src="https://img.shields.io/badge/version-v0.7.0-c5a4dc?style=flat-square"></a>
+        <a href="https://github.com/nekox41/AaFrame"><img alt="v0.7.1" src="https://img.shields.io/badge/version-v0.7.1-c5a4dc?style=flat-square"></a>
         <a href="https://github.com/nekox41/AaFrame"><img alt="Rust + Tauri 2" src="https://img.shields.io/badge/Rust-Tauri%202-8fa9d7?style=flat-square"></a>
       </p>
       <p>
@@ -37,7 +37,7 @@ Windows 桌面事件日志在 `%LOCALAPPDATA%\AaWarframe\app.log`（轮换至 `a
 
 ## 当前开发进度
 
-**v0.7.0**
+**v0.7.1**
 
 | 模块 | 状态 | 功能 |
 | --- | --- | --- |

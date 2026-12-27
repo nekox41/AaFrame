@@ -1,6 +1,6 @@
 {
   "productName": "Aa Warframe",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "identifier": "com.nekox41.aa",
   "build": {
     "frontendDist": "ui"
