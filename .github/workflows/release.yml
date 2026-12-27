@@ -109,9 +109,10 @@ jobs:
           }
 
           $existingTag = git rev-parse -q --verify "refs/tags/$tag" 2>$null
-          if ($existingTag) {
+          if ($LASTEXITCODE -eq 0 -and $existingTag) {
             throw "Tag $tag already exists."
           }
+          $global:LASTEXITCODE = 0
 
           "should_release=true" | Add-Content $env:GITHUB_OUTPUT
           "tag=$tag" | Add-Content $env:GITHUB_OUTPUT
@@ -120,6 +121,7 @@ jobs:
           "- Previous tag: ``$latestTag``" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           "- New tag: ``$tag`` ($bumpReason)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           "- Commit: ``$env:GITHUB_SHA``" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          exit 0
 
       - name: Run frontend and Rust tests
         if: steps.version.outputs.should_release == 'true'
