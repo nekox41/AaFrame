@@ -9,6 +9,7 @@ const ownedRivenEntry=(()=>{
   dialog.innerHTML='<form><h2>手动录入紫卡</h2><p>每次仅增加一张本地明细。市场目录可用时支持中英文名，离线时可输入 WM 标识。</p><div class="rvFields"><label>武器<input name="weapon" list="ownedWeapons" required></label><label>紫卡词缀<input name="affix" maxlength="128" required></label></div><datalist id="ownedWeapons">'+options(catalogRows(weapons))+'</datalist><datalist id="ownedAttrs">'+options(catalogRows(attrs))+'</datalist>'+[1,2,3,4].map(trait).join('')+'<details><summary>评级信息（可选）</summary><div class="rvFields"><label>武器类别<select name="type"><option value="">未知</option>'+options(Object.entries(kindNames))+'</select></label><label>具体武器变体<input name="variant" placeholder="如基础版或 Prime"></label><label>变体倾向性<input name="disposition" type="number" step="any" min="0.01" max="2"></label><label>MOD 等级<input name="rank" type="number" min="0" max="8"></label></div></details><p role="status"></p><div class="bar"><button type="button">取消</button><button class="pink">加入明细</button></div></form>'
   const f=dialog.querySelector('form'),msg=f.querySelector('[role=status]'),lookup=(map,v)=>map.get(v)||[...map.values()].find(x=>[x.en,x.zh].some(n=>n&&n.toLowerCase()===v.toLowerCase()))
   if(existing){
+   f.querySelector('.pink').textContent='保存修改'
    f.elements.weapon.value=existing.weapon_url_name||existing.weapon_name
    f.elements.affix.value=existing.name
    f.elements.type.value=existing.riven_type
@@ -36,10 +37,12 @@ const ownedRivenEntry=(()=>{
     if(!name&&!dir&&!val)continue
     if(!name||!dir||val===''){msg.textContent='请补全每条属性的名称、正负方向和数值';return}
     const a=lookup(attrs,name)
-    rows.push({url_name:a?.slug||name,label:a?.zh||name,positive:dir==='+',value:Number(val),unit:v['u'+i]})
+    const slug=a?.slug||name,previous=existing?.attributes.find(x=>x.url_name?x.url_name===slug:x.name===name)
+    rows.push({url_name:slug,label:a?.zh||previous?.name||name,positive:dir==='+',value:Number(val),unit:v['u'+i]})
    }
    if(!rows.length){msg.textContent='请至少填写一个已知词条';return}
-   const c=ownedRivenData.card({weapon_name:w?.zh||v.weapon.trim(),weapon_url_name:w?.slug||v.weapon.trim(),name:v.affix.trim(),attributes:rows,
+   const slug=w?.slug||v.weapon.trim(),sameWeapon=existing&&(existing.weapon_url_name?existing.weapon_url_name===slug:existing.weapon_name===v.weapon.trim())
+   const c=ownedRivenData.card({weapon_name:w?.zh||(sameWeapon?existing.weapon_name:'')||v.weapon.trim(),weapon_url_name:slug,name:v.affix.trim(),attributes:rows,
     riven_type:v.type||w?.riven_type||'',mod_rank:v.rank===''?null:Number(v.rank),disposition:v.disposition===''?null:Number(v.disposition),variant:v.variant.trim()})
    if(!c){msg.textContent='请核对紫卡名称与词条';return}
    try{save(c);dialog.close()}catch(e){msg.textContent=e.message}
