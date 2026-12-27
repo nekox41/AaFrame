@@ -145,10 +145,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           cargo build --locked --release
           if ($LASTEXITCODE) { throw 'Cargo Release build failed' }
-          foreach ($artifact in 'target/release/aa-warframe.exe', 'target/release/WebView2Loader.dll') {
-            if (!(Test-Path -LiteralPath $artifact -PathType Leaf)) {
-              throw "Missing release artifact: $artifact"
-            }
+          if (!(Test-Path -LiteralPath 'target/release/aa-warframe.exe' -PathType Leaf)) {
+            throw 'Missing release artifact: target/release/aa-warframe.exe'
+          }
+          if (Test-Path -LiteralPath 'target/release/WebView2Loader.dll' -PathType Leaf) {
+            Write-Output 'Found WebView2Loader.dll (will include in package).'
+          } else {
+            Write-Output 'WebView2Loader.dll not emitted (MSVC statically links WebView2Loader).'
           }
 
       - name: Stage native OCR assets and package ZIP
@@ -179,7 +182,10 @@ jobs:
           $stageDir = Join-Path $env:RUNNER_TEMP "aaframe-stage-$env:TAG"
           & ./scripts/pack-native-ocr.ps1 -SourceZip $sourceZip -OrtWheel $ortWheel -StageDirectory $stageDir | Out-Null
 
-          Copy-Item -LiteralPath 'target/release/aa-warframe.exe', 'target/release/WebView2Loader.dll', 'LICENSE' -Destination $stageDir
+          Copy-Item -LiteralPath 'target/release/aa-warframe.exe', 'LICENSE' -Destination $stageDir
+          if (Test-Path -LiteralPath 'target/release/WebView2Loader.dll' -PathType Leaf) {
+            Copy-Item -LiteralPath 'target/release/WebView2Loader.dll' -Destination $stageDir
+          }
 
           $zipName = "AaFrame-$env:TAG-windows-x64.zip"
           $zipPath = Join-Path $env:RUNNER_TEMP $zipName
