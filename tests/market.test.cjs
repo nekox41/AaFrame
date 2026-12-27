@@ -39,7 +39,7 @@ test('account login, private orders, status acknowledgement, expiration',async()
 })
 test('market is first in trading and no fake listings remain',()=>{
  const desk=fs.readFileSync(path.join(root, 'ui', 'desk.js'),'utf8')
- assert.match(desk,/4,7,5,6,8/)
+ assert.match(desk,/4,7,6,8/)
  assert.doesNotMatch(desk,/Wisp Prime 套装/)
 })
 test('market search finds localized and English names without network calls',()=>{

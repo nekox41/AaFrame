@@ -82,7 +82,6 @@ article,.stat,.cycle{box-shadow:inset 0 1px 0 var(--surfaceHi),var(--shadowCard)
 #priceInit{padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
 #priceInit .bar{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;flex-wrap:wrap}
 #priceInit .priceTrack{margin:6px 0}
-#relicActions{flex-wrap:wrap;margin-top:16px}
 .roundLive{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;color:var(--muted);font-size:13px}
 #roundState{flex:1 1 210px;overflow-wrap:anywhere}
 #roundState:has(+ #roundDiag:not([hidden])){color:var(--rose)}
