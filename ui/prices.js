@@ -73,7 +73,7 @@ const wmMarket=(()=>{
  async function persistToDisk(withEstimates=true){
   if(!window.__TAURI__?.core?.invoke)return
   try{
-   const args=withEstimates?store.exportSnapshot():{metadata:store.exportMetadata()}
+   const args=withEstimates?store.exportSnapshot():{metadata:store.exportMetadata(),estimates:null}
    const res=await window.__TAURI__.core.invoke('market_cache_save',args)
    diskState=res?.ok===false?'save_failed':''
   }catch{diskState='save_failed'}

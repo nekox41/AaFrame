@@ -16,7 +16,7 @@ window.__TAURI__={
   }
   if(cmd==='market_cache_save'){
    const prior=JSON.parse(localStorage.getItem('__mockMarketCache')||'{}')
-   localStorage.setItem('__mockMarketCache',JSON.stringify({...prior,ok:true,...args}))
+   localStorage.setItem('__mockMarketCache',JSON.stringify({ok:true,metadata:args.metadata??prior.metadata,estimates:args.estimates??prior.estimates}))
    return {ok:true}
   }
   if(cmd==='market_fetch_batch'){

@@ -17,10 +17,10 @@ window.AaSettings=(()=>{
   const st=window.marketQuotes.getDiagnostics()
   btn.disabled=!!st.stageText||st.busy
   const main=[st.ducats,st.relicsRun],bad=main.filter(x=>x.status==='error').length
-  const summary=st.stageText||(bad===2?'两个主要行情源均未更新':bad?'部分行情源更新失败':st.relicsRun.code==='not_published'?'每日归档尚未发布':st.lastFetchedAt?'已读取行情':'尚无成功更新')
+  const summary=st.stageText||(bad===2?'两个主要行情源均未更新':bad?'部分行情源更新失败':st.relicsRun.code==='not_published'?'每日归档尚未发布':st.relicsRun.status==='cached'?'较新归档未通过校验，已保留有效归档':st.lastFetchedAt?'已读取行情':'尚无成功更新')
   $('priceTitle').textContent=summary+' · 本地缓存 '+st.itemCount+' 件'
   const cards=Object.entries(sources).map(([key,name])=>{
-   const m=st[key],box=document.createElement('section'),status=m.status==='error'?why(m):m.status==='ok'?'上次成功':m.status==='cached'?'沿用已有归档':m.status==='unpublished'?'归档尚未发布':'未请求'
+   const m=st[key],box=document.createElement('section'),status=m.status==='error'?why(m):m.status==='ok'?'上次成功':m.status==='cached'?'沿用有效归档 · '+why(m):m.status==='unpublished'?'归档尚未发布':'未请求'
    box.append(node('strong',name),node('small',status),node('small','上次尝试：'+time(m.lastAttemptAt)),node('small','上次成功：'+time(m.fetchedAt)))
    if(m.observedDate)box.append(node('small','统计日期：'+m.observedDate))
    if(m.retryAfter>Date.now())box.append(node('small','下次自动尝试不早于 '+time(m.retryAfter)))

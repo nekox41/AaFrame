@@ -157,3 +157,17 @@ test('empty valid response / rejected JSON is not silently recorded as a success
  assert.equal(r.status.relicsRun.fetchedAt,0)
  assert.doesNotMatch(JSON.stringify(cache.exportMetadata()),/PRIVATE-TEST-CANARY/)
 })
+test('validated older archive is usable even when the newest reply is malformed; no extra WFInfo calls',async()=>{
+ const now=Date.parse('2026-12-27T04:00:00Z'),cache=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
+ const seen=[]
+ const r=await cache.refresh({fetcher:async({source,date})=>{
+  seen.push(source)
+  return {ok:true,status:200,body:source==='ducats'?'{"payload":{}}':date==='2026-12-27'?'{}':JSON.stringify({'Item A':[{datetime:date+'T00:00:00Z',median:14,volume:3,item_id:'id_a',order_type:'closed'}]})}
+ }})
+ assert.equal(r.status.relicsRun.status,'cached');assert.equal(r.status.relicsRun.code,'no_items')
+ assert.equal(r.status.relicsRun.observedDate,'2026-12-26');assert.equal(r.status.relicsRun.fetchedAt,now)
+ assert.equal(cache.getEstimate('Item A'),14);assert.deepEqual(r.errors,['ducats'])
+ assert.ok(!seen.includes('wfinfo'))
+ const failed=await cache.refresh({force:true,fetcher:async()=>{throw Error('failure')}})
+ assert.deepEqual(failed.errors,['ducats','relics_run']);assert.equal(failed.status.wfinfo.lastAttemptAt,0)
+})

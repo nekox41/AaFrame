@@ -388,8 +388,8 @@ const MarketCache=(()=>{
      if(entry){journal.push(entry);if(journal.length>36)journal.shift()}
     }
     async function attempt(key,source,date,apply){
-     let r,code
-     try{r=await fetcher({source,...(date?{date}:{})})}
+     let r,code,received=false
+     try{r=await fetcher({source,...(date?{date}:{})});received=true}
      catch(e){code=['响应超出大小限制','响应不是有效 UTF-8','读取响应失败'].includes(e)?'response_limit':'request_failed'}
      if(!code){
       if(!r?.ok)code=responseCode(r)
@@ -403,19 +403,22 @@ const MarketCache=(()=>{
      if(key==='relicsRun'&&code==='not_found')code='not_published'
      const status=http(r?.status)
      record(key,date,code,status)
-     return {code,status,wait:Math.max(0,Number(r?.retryAfterSec)||0)*1000}
+     return {code,status,wait:Math.max(0,Number(r?.retryAfterSec)||0)*1000,
+      fallbackEligible:received&&!(r?.ok&&r.body)}
     }
     function outcome(key,r,delay=0){
      const m=metadata[key]
      m.status=r.code==='ok'?'ok':'error';m.code=r.code;m.http=r.status;m.error=''
      m.retryAfter=delay?now+Math.max(delay,r.wait||0):0
-     if(m.status==='error')errors.push(key)
+     if(m.status==='error'&&key!=='wfinfo')errors.push(key==='relicsRun'?'relics_run':key)
     }
     if(shouldFetchDucats(now,force)){
      onStage?.('正在更新 Prime 统计')
      const r=await attempt('ducats','ducats','',(body,fetchedAt)=>applyDucats(history.parseDucats(body,{wmItems,fetchedAt})))
      outcome('ducats',r,r.code==='ok'?0:r.status===429?60000:15*60000)
-     if(r.code!=='ok'&&!metadata.ducats.itemCount){
+     // Preserve the historical fallback policy: not for malformed JSON, empty
+     // parsed snapshots or a rejected invoke, and never when Ducats has a cache.
+     if(r.fallbackEligible&&!metadata.ducats.itemCount){
       onStage?.('正在检查备用估值')
       const w=await attempt('wfinfo','wfinfo','',(body,fetchedAt)=>applyWfinfo(history.parseWfinfo(body,{wmItems,fetchedAt})))
       outcome('wfinfo',w)
@@ -431,10 +434,13 @@ const MarketCache=(()=>{
       if(r.code==='ok'){accepted=true;break}
       if(r.code==='not_published'){if(date===today)sawToday404=true;continue}
       lastFailure=r
-      if(!['no_items','abnormally_small','older_date'].includes(r.code))break
+      if(!['invalid_structure','invalid_content','no_items','abnormally_small','older_date'].includes(r.code))break
      }
      const current=metadata.relicsRun
-     if(lastFailure){outcome('relicsRun',lastFailure,30*60000)}
+     if(accepted&&lastFailure){
+      current.status='cached';current.code=lastFailure.code;current.http=lastFailure.status;current.error=''
+      current.retryAfter=now+30*60000
+     }else if(lastFailure){outcome('relicsRun',lastFailure,30*60000)}
      else if(sawToday404){
       current.checkedUnpublishedDate=today;current.retryAfter=now+policy.RELICS_RETRY_DELAY
       current.status=accepted||current.itemCount?'cached':'unpublished';current.code='not_published';current.http=404;current.error=''
