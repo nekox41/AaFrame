@@ -37,7 +37,7 @@ const InventoryRelics=(()=>{
   return row.listed?'暂无行情':'无市场条目'
  }
  function dialogHtml(){
-  return '<dialog id="stockRelicDetail" aria-labelledby="stockRelicTitle"><div class="activityHead"><div><small>遗物掉落</small><h2 id="stockRelicTitle"></h2></div><form method="dialog"><button aria-label="关闭遗物详情" autofocus>×</button></form></div><div id="stockRelicBody"></div></dialog>'
+  return '<dialog id="stockRelicDetail" aria-labelledby="stockRelicTitle"><div class="activityHead"><div><small>遗物掉落</small><h2 id="stockRelicTitle"></h2></div><form method="dialog"><button aria-label="关闭遗物详情" autofocus>×</button></form></div><div id="stockRelicBody"></div><p id="stockRelicStatus" role="status"></p></dialog>'
  }
  function render(rows,market){
   if(!rows.length)return '<p>此遗物暂无掉落数据。</p>'

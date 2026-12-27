@@ -131,6 +131,21 @@ const stockGrid=(()=>{
    $('stockRelicTitle').textContent=selectedRelic.label
    $('stockRelicBody').innerHTML=InventoryRelics.render(relicBook.rewards(selectedRelic.name),window.marketQuotes)
   }
+  async function refreshRelic(view){
+   const market=window.marketQuotes,status=$('stockRelicStatus')
+   status.textContent=''
+   if(!market?.refresh||!relicBook.rewards(view.name).some(row=>row.listed&&!market.getEstimateInfo(row.name)?.price))return
+   status.textContent='正在检查市场行情…'
+   let failed
+   try{
+    // The public cache coalesces batch refreshes and enforces source TTL and backoff.
+    const result=await market.refresh({force:false})
+    failed=!!(result?.errors?.length||result?.status?.hasError)
+   }catch{failed=true}
+   if(!dialog.open||selectedRelic!==view||!dialog.isConnected)return
+   paintRelic()
+   status.textContent=failed?'部分行情源暂不可用，已保留本地数据。':''
+  }
   if(dialog)dialog.onclose=()=>{
    if(selectedRelic&&!dialog.open){
     const previous=selectedRelic
@@ -144,6 +159,7 @@ const stockGrid=(()=>{
     selectedRelic={name:relic.dataset.relic,label:relic.closest('article').querySelector('b').textContent,button:relic}
     paintRelic()
     dialog.showModal()
+    void refreshRelic(selectedRelic)
     return
    }
    const b=e.target.closest('[data-plan]')
