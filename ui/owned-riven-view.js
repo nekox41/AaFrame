@@ -12,8 +12,9 @@ const ownedRivenView=(()=>{
   $('stockManage').onclick=openStock
   const gear=new Map(masteryData.gear.map(x=>[x.id,x]))
   const all=(doc.source==='游戏内存'?doc.rivens||[]:[]).map(row=>{
-   const weapon=gear.get(row.weapon)
-   if(!weapon||!row.name)return null
+   if(!row.name)return null
+   const fallbackName=String(row.weapon||'').split('/').pop()||'未知武器'
+   const weapon=gear.get(row.weapon)||{name:fallbackName,zh:fallbackName}
    const card=ownedRivenData.card({...row,weapon_name:weapon.zh||weapon.name,variant:weapon.name})
    if(!card||card.attributes.length<2||!card.attributes.every(a=>a.positive!==null&&Number.isFinite(a.value)&&a.url_name))return null
    return card

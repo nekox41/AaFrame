@@ -41,11 +41,20 @@ test('arming again always requires a fresh reading period',()=>{
  assert.equal(gate.secondsLeft(),3)
 })
 
-test('stock dialog starts with consent disabled and loads the gate first',()=>{
+test('stock dialog keeps memory-only layout, consent disabled initially, and loads the gate first',()=>{
  const html=fs.readFileSync(path.join(root,'ui','index.html'),'utf8')
  assert.match(html,/<input type="checkbox" id="riskAccepted" disabled>/)
  assert.ok(html.indexOf('src="stock-consent.js"')>=0)
  assert.ok(html.indexOf('src="stock-consent.js"')<html.indexOf('src="inventory.js"'))
- assert.match(html,/data-stock-mode="memory"/)
  assert.match(html,/id="memorySource"/)
+ assert.match(html,/id="adminNotice"/)
+ assert.match(html,/id="relaunchAdmin"/)
+ assert.match(html,/id="stockStateBadge"/)
+ assert.match(html,/id="stockTimeBadge"/)
+ assert.match(html,/id="stockCountBadge"/)
+ assert.match(html,/id="syncProgress"/)
+ assert.doesNotMatch(html,/data-stock-mode=/)
+ assert.doesNotMatch(html,/id="autoSource"/)
+ assert.doesNotMatch(html,/id="manualSource"/)
+ assert.doesNotMatch(html,/<details?\b|<summary\b/i)
 })

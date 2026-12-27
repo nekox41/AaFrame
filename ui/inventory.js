@@ -1,16 +1,53 @@
 const stockGate=StockConsent.createReadGate({duration:3000})
+const CONSENT_KEY='inventoryConsentV1'
 const inventoryTabs=new Set([1,2,3,4,8,12,10])
-const stockModes=new Set(['memory','auto','manual'])
-const stock={snapshot:null,mode:stockModes.has(localStorage.inventoryMode)?localStorage.inventoryMode:'memory',enabled:false,busy:false,status:{},last:0,message:'请阅读风险说明，满 3 秒后勾选同意再同步。'}
+const stock={
+ snapshot:null,
+ busy:false,
+ relaunching:false,
+ status:{},
+ syncState:'idle',
+ lastError:'',
+ progress:{visible:false,memory:'idle',fetch:'idle',parse:'idle',message:''},
+ last:0,
+ message:'请阅读风险说明，满 3 秒后勾选同意再同步。',
+}
 const categories={allParts:'部件',relics:'遗物',mods:'MOD',arcanes:'赋能',misc:'资源与杂项',recipes:'蓝图',frames:'战甲',weapons:'武器',companions:'同伴',gear:'消耗品',cosmetics:'外观',rivens:'紫卡',crafting:'制作中'}
 const inventoryFilters={2:['recipes','crafting','allParts'],3:['frames','weapons','companions'],4:['misc','gear'],8:['rivens']}
 const locked=i=>inventoryTabs.has(+i)&&!stock.snapshot
+const stateIcons={
+ synced:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+ error:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3h.01"/></svg>',
+ syncing:'<svg class="spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3.2-6.9"/></svg>',
+ idle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>',
+}
+const stateLabels={synced:'已同步',error:'同步失败',syncing:'同步中',idle:'未同步'}
+function readConsent(){
+ try{
+  if(typeof localStorage.getItem==='function')return localStorage.getItem(CONSENT_KEY)==='1'
+  return localStorage[CONSENT_KEY]==='1'
+ }catch{return false}
+}
+function persistConsent(){
+ try{
+  if(typeof localStorage.setItem==='function')localStorage.setItem(CONSENT_KEY,'1')
+  else localStorage[CONSENT_KEY]='1'
+ }catch{}
+}
+function stockTimeText(){
+ const snap=stock.snapshot
+ return snap?new Date(snap.updated).toLocaleString('zh-CN',{hour12:false}):'--'
+}
+function stockCountText(){
+ const snap=stock.snapshot
+ return snap?Number(snap.items.length).toLocaleString()+' 项':'0'
+}
 function stockLabel(){
  const snap=stock.snapshot
- return snap?[snap.source,new Date(snap.updated).toLocaleString('zh-CN',{hour12:false}),snap.items.length+' 条记录'].join(' · '):'没有可用库存'
+ return snap?[snap.source,stockTimeText(),snap.items.length+' 条记录'].join(' · '):'没有可用库存'
 }
 function consentReady(){
- return stockGate.isReady()&&$('riskAccepted').checked
+ return readConsent()||(stockGate.isReady()&&$('riskAccepted').checked)
 }
 function resetConsent(message){
  $('riskAccepted').checked=false
@@ -18,11 +55,51 @@ function resetConsent(message){
  stockGate.arm()
  if(message)stock.message=message
 }
+function resetProgress(){
+ stock.progress={visible:false,memory:'idle',fetch:'idle',parse:'idle',message:''}
+}
+function applySyncStage(payload){
+ if(!payload||typeof payload!=='object')return
+ const stage=String(payload.stage||'')
+ const msg=typeof payload.message==='string'?payload.message:''
+ stock.progress.visible=true
+ stock.progress.message=msg
+ if(stage==='reading_memory'||stage==='retrying_memory'){
+  stock.progress.memory='active';stock.progress.fetch='idle';stock.progress.parse='idle'
+ }else if(stage==='memory_done'){
+  stock.progress.memory='done'
+ }else if(stage==='fetching_api'){
+  stock.progress.memory='done';stock.progress.fetch='active';stock.progress.parse='idle'
+ }else if(stage==='fetch_done'){
+  stock.progress.memory='done';stock.progress.fetch='done'
+ }else if(stage==='parsing'){
+  stock.progress.memory='done';stock.progress.fetch='done';stock.progress.parse='active'
+ }else if(stage==='done'){
+  stock.progress.memory='done';stock.progress.fetch='done';stock.progress.parse='done'
+ }else if(stage==='error'){
+  const failed=payload.failedStage
+  if(failed==='memory')stock.progress.memory='error'
+  else if(failed==='fetch'){stock.progress.memory='done';stock.progress.fetch='error'}
+  else if(failed==='parse'){stock.progress.memory='done';stock.progress.fetch='done';stock.progress.parse='error'}
+  else if(stock.progress.parse==='active')stock.progress.parse='error'
+  else if(stock.progress.fetch==='active')stock.progress.fetch='error'
+  else stock.progress.memory='error'
+ }
+ updateStock()
+}
+function currentStateKey(){
+ if(stock.busy)return 'syncing'
+ if(stock.syncState==='error')return 'error'
+ if(stock.snapshot)return 'synced'
+ return 'idle'
+}
 let searchSnapshot=null
 function updateStock(){
  const ready=!!stock.snapshot
+ const nonAdmin=stock.status?.isAdmin===false
+ const savedConsent=readConsent()
  $('stockStatus').classList.toggle('synced',ready)
- $('stockStatus').innerHTML='<i></i>库存 <b>'+(ready?(['游戏内存','手动导入','自动导入'].includes(stock.snapshot.source)?stock.snapshot.source:'已同步'):'未同步')+'</b>'
+ $('stockStatus').innerHTML='<i></i>库存 <b>'+(ready?'游戏内存':'未同步')+'</b>'
  $('stockStatus').title=stockLabel()
  document.querySelectorAll('#nav [data-go]').forEach(b=>{b.hidden=+b.dataset.go!==1&&locked(b.dataset.go)})
  document.querySelectorAll('#nav [data-nav-group]').forEach(group=>{
@@ -46,58 +123,116 @@ function updateStock(){
   const search=$('search')
   if(search?.value)search.oninput?.()
  }
- $('stockSummary').textContent=stockLabel()
+ const stateKey=currentStateKey()
+ const stateText=stateLabels[stateKey]
+ const stateBadge=$('stockStateBadge')
+ if(stateBadge){
+  if(stateBadge.dataset)stateBadge.dataset.state=stateKey
+  stateBadge.title=stateKey==='error'&&stock.lastError?stateText+'：'+stock.lastError:stateText
+  stateBadge.setAttribute?.('aria-label','同步状态：'+stateBadge.title)
+  stateBadge.innerHTML=stateIcons[stateKey]+'<b>'+stateText+'</b>'
+ }
+ const timeBadge=$('stockTimeBadge')
+ if(timeBadge){
+  const t=stockTimeText()
+  timeBadge.setAttribute?.('aria-label','上次同步时间：'+t)
+  timeBadge.title='上次同步时间：'+t
+  const span=timeBadge.querySelector?.('span')
+  if(span)span.textContent=t
+  else timeBadge.textContent=t
+ }
+ const countBadge=$('stockCountBadge')
+ if(countBadge){
+  const c=stockCountText()
+  countBadge.setAttribute?.('aria-label','记录数量：'+c)
+  countBadge.title='记录数量：'+c
+  const span=countBadge.querySelector?.('span')
+  if(span)span.textContent=c
+  else countBadge.textContent=c
+ }
+ const adminNotice=$('adminNotice')
+ if(adminNotice)adminNotice.hidden=!nonAdmin
+ const relaunchBtn=$('relaunchAdmin')
+ if(relaunchBtn)relaunchBtn.disabled=stock.busy||stock.relaunching
+ const warning=$('syncWarning')
+ if(warning)warning.classList.toggle('consented',savedConsent)
  $('stockNote').textContent=stock.message
  const gateReady=stockGate.isReady()
- if(!gateReady)$('riskAccepted').checked=false
- $('riskAccepted').disabled=!gateReady||stock.busy||stock.enabled
+ if(!savedConsent&&!gateReady)$('riskAccepted').checked=false
+ $('riskAccepted').disabled=savedConsent||!gateReady||stock.busy
  $('consentText').textContent=gateReady?'我已阅读并同意上述风险说明':'请先完整阅读风险说明（'+Math.max(1,stockGate.secondsLeft())+' 秒后可同意）'
  const accepted=consentReady()
- $('stockConsent').hidden=stock.enabled
- $('stockConsent').classList.toggle('waiting',!gateReady)
- const actionLabels={memory:'从游戏内存同步',auto:stock.enabled?'停止自动同步':'启用自动同步',manual:'选择库存 JSON'}
- $('scanStock').textContent=actionLabels[stock.mode]||'继续'
- $('scanStock').disabled=stock.busy||(!stock.enabled&&!accepted)
- $('chooseStock').disabled=stock.busy||!accepted
- $('stockPath').textContent=stock.status.folder||'%LOCALAPPDATA%\\AaWarframe'
- document.querySelectorAll('[data-stock-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.stockMode===stock.mode))
+ $('stockConsent').hidden=savedConsent
+ $('stockConsent').classList.toggle('waiting',!savedConsent&&!gateReady)
+ $('scanStock').textContent=stock.busy?'同步中…':'从游戏内存同步'
+ $('scanStock').disabled=stock.busy||stock.relaunching||nonAdmin||!accepted
  $('viewStock').hidden=!ready
- $('manualSource').hidden=stock.mode!=='manual'
- $('scanStock').hidden=stock.mode==='manual'
- $('autoSource').hidden=stock.mode!=='auto'
- $('memorySource').hidden=stock.mode!=='memory'
- document.querySelectorAll('[data-stock-mode]').forEach(b=>b.disabled=stock.busy)
+ const progressBox=$('syncProgress')
+ if(progressBox){
+  progressBox.hidden=!stock.progress.visible
+  const steps=progressBox.querySelectorAll?.('[data-step]')||[]
+  for(const el of steps){
+   const k=el.dataset.step
+   const st=stock.progress[k]||'idle'
+   el.dataset.state=st
+  }
+ }
+ const stageText=$('syncStageText')
+ if(stageText)stageText.textContent=stock.progress.message||''
 }
 const stockApi=(action,input=null)=>window.__TAURI__.core.invoke('inventory',{action,input})
+async function refreshStockStatus(){
+ if(!window.__TAURI__)return
+ try{
+  const status=await stockApi('status')
+  if(status&&typeof status==='object')stock.status=status
+  updateStock()
+ }catch{}
+}
 function openStock(){
- stock.message=stock.snapshot?'请重新阅读风险说明；同意后选择同步方式更新库存。':'请阅读风险说明，满 3 秒后勾选同意再同步。'
- resetConsent(stock.message)
+ if(readConsent()){
+  stockGate.disarm()
+  stock.message=stock.status?.isAdmin===false
+   ?'当前为普通权限模式，请先以管理员身份重启后再同步。'
+   :(stock.snapshot?'已授权内存同步，点击「从游戏内存同步」即可更新库存。':'已授权内存同步，点击「从游戏内存同步」开始读取。')
+ }else{
+  stock.message=stock.snapshot?'首次使用新版授权，请阅读风险说明满 3 秒后勾选同意。':'请阅读风险说明，满 3 秒后勾选同意再同步。'
+  resetConsent(stock.message)
+ }
  $('results').hidden=true
  updateStock()
  if(!$('stockDialog').open)$('stockDialog').showModal()
+ refreshStockStatus()
 }
-function startAuto(){
- stock.enabled=true
- $('riskAccepted').checked=false
- stockGate.disarm()
- stock.last=0
- stock.message='正在检查库存文件…'
+async function relaunchAdmin(){
+ if(stock.busy||stock.relaunching||!window.__TAURI__)return
+ stock.relaunching=true
+ stock.message='正在请求管理员权限并重启…'
  updateStock()
- syncStock('auto')
+ try{
+  await stockApi('relaunch_admin')
+ }catch(e){
+  stock.message=String(e.message||e)
+ }finally{
+  stock.relaunching=false
+  updateStock()
+ }
 }
-function stopAuto(){
- stock.enabled=false
- stockGate.disarm()
- resetConsent('自动同步已停止，原快照保留。')
- updateStock()
-}
-async function syncStock(action=stock.mode,input=null,approved=false){
+async function syncStock(action='memory',input=null,approved=false){
  if(stock.busy||!window.__TAURI__)return
- if(action==='auto'&&!stock.enabled)return
- if((action==='memory'||action==='import')&&!approved)return
+ if(action==='memory'&&!approved)return
+ if(action==='memory'&&stock.status?.isAdmin===false){
+  stock.message='当前为普通权限模式，请先以管理员身份重启后再同步。'
+  updateStock()
+  return
+ }
  stock.busy=true
- if(action==='memory')stock.message='正在读取游戏内存并请求官方库存接口…'
- else if(action==='import')stock.message='正在导入所选库存文件…'
+ if(action==='memory'){
+  stock.syncState='syncing'
+  stock.lastError=''
+  stock.progress={visible:true,memory:'active',fetch:'idle',parse:'idle',message:'正在扫描游戏内存…'}
+  stock.message='正在读取游戏内存并请求官方库存接口…'
+ }
  updateStock()
  try{
   if(action==='init'){
@@ -105,22 +240,32 @@ async function syncStock(action=stock.mode,input=null,approved=false){
    if(stock.status.saved){
     const saved=await stockApi('load')
     acceptStock(saved)
-    stock.message='已加载上次保存的库存；请重新阅读风险说明后选择同步方式更新。'
+    stock.message=readConsent()?'已加载上次保存的库存，可直接同步更新。':'已加载上次保存的库存；首次同步请先阅读风险说明并勾选同意。'
    }else{
-    stock.message='请阅读风险说明，满 3 秒后勾选同意再同步。'
+    stock.message=readConsent()?'点击「从游戏内存同步」即可读取库存。':'请阅读风险说明，满 3 秒后勾选同意再同步。'
    }
    return
   }
-  const payload=action==='memory'?null:(input??String(stock.last))
-  const doc=await stockApi(action,payload)
+  const doc=await stockApi('memory',input)
   if(doc)acceptStock(doc)
  }catch(e){
-  stock.message=String(e.message||e)+(stock.snapshot?' · 保留上次快照':'')
+  const msg=String(e.message||e)
+  if(action==='memory'){
+   stock.syncState='error'
+   stock.lastError=msg
+   if(stock.progress.visible&&stock.progress.memory!=='error'&&stock.progress.fetch!=='error'&&stock.progress.parse!=='error'){
+    applySyncStage({stage:'error',message:msg})
+   }
+  }
+  stock.message=msg+(stock.snapshot?' · 保留上次快照':'')
  }finally{stock.busy=false;updateStock()}
 }
-async function syncAfterConsent(action){
- if(!consentReady())return
- resetConsent()
+async function syncAfterConsent(action='memory'){
+ if(!consentReady()||stock.status?.isAdmin===false)return
+ if(!readConsent()){
+  persistConsent()
+  stockGate.disarm()
+ }
  await syncStock(action,null,true)
 }
 function acceptStock(doc){
@@ -132,6 +277,8 @@ function acceptStock(doc){
  const rivens=doc.items.filter(x=>x.category==='riven_card')
  doc={...doc,rivens,items:doc.items.filter(x=>x.category!=='riven_card')}
  stock.snapshot=doc
+ stock.syncState='synced'
+ stock.lastError=''
  updateStock()
  setGuideSnapshot(doc)
  stock.last=doc.updated
@@ -141,8 +288,7 @@ function acceptStock(doc){
 function renderInventory(i){
  const doc=stock.snapshot
  if(!doc){
-  $('page').innerHTML='<article><h2>库存未同步</h2><p>同步后可查看持有量、紫卡与 MOD。选择来源后，请阅读风险说明并手动同意。</p><div class="row"><button class="pink" id="stockFile">导入本地文件</button><button id="stockManage">查看其他来源</button></div></article>'
-  $('stockFile').onclick=()=>{openStock();document.querySelector('[data-stock-mode="manual"]').click()}
+  $('page').innerHTML='<article><h2>库存未同步</h2><p>从游戏内存同步后可查看持有量、紫卡与 MOD。</p><div class="row"><button class="pink" id="stockManage">从游戏内存同步</button></div></article>'
   $('stockManage').onclick=openStock
   return
  }
@@ -177,43 +323,18 @@ function startStock(){
  $('stockStatus').onclick=openStock
  $('stockDialog').onclick=e=>{if(e.target.closest('[data-close-stock]'))$('stockDialog').close()}
  $('stockDialog').addEventListener('close',()=>{
-  $('riskAccepted').checked=false
-  if(!stock.enabled)stockGate.disarm()
+  if(!readConsent()){
+   $('riskAccepted').checked=false
+   stockGate.disarm()
+  }
   updateStock()
  })
  $('viewStock').onclick=()=>{$('stockDialog').close();go(1)}
  $('riskAccepted').onchange=updateStock
- $('scanStock').onclick=async()=>{
-  if(stock.mode==='memory')return syncAfterConsent('memory')
-  if(stock.mode==='auto'){
-   if(stock.enabled)return stopAuto()
-   if(!consentReady())return
-   localStorage.inventoryMode='auto'
-   startAuto()
-  }
- }
- document.querySelectorAll('[data-stock-mode]').forEach(b=>b.onclick=()=>{
-  if(stock.busy||stock.mode===b.dataset.stockMode)return
-  stock.enabled=false
-  stock.mode=b.dataset.stockMode
-  localStorage.inventoryMode=stock.mode
-  stock.last=0
-  stockGate.disarm()
-  resetConsent('已切换数据来源，请重新完整阅读风险说明。')
-  updateStock()
- })
- $('chooseStock').onclick=()=>$('jsonFile').click()
- $('jsonFile').onchange=async e=>{
-  const f=e.target.files[0];e.target.value=''
-  if(!f)return
-  try{
-   if(f.size>32*1024*1024)throw Error('文件超过 32 MB')
-   if(!consentReady())throw Error('请先完整阅读风险说明满 3 秒并勾选同意')
-   resetConsent()
-   await syncStock('import',await f.text(),true)
-  }catch(err){stock.message=String(err);updateStock()}
- }
-
+ $('scanStock').onclick=()=>syncAfterConsent('memory')
+ const relaunchBtn=$('relaunchAdmin')
+ if(relaunchBtn)relaunchBtn.onclick=relaunchAdmin
+ window.__TAURI__?.event?.listen?.('inventory-sync-stage',e=>applySyncStage(e?.payload))
  $('results').addEventListener('click',e=>{
   const b=e.target.closest('[data-stock-result]')
   if(!b||!stock.snapshot)return
@@ -221,6 +342,5 @@ function startStock(){
  })
  updateStock()
  syncStock('init')
- setInterval(()=>{if($('stockDialog').open)updateStock()},200)
- setInterval(()=>{if(stock.enabled)syncStock('auto')},5000)
+ setInterval(()=>{if($('stockDialog').open&&!readConsent())updateStock()},200)
 }

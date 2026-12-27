@@ -50,21 +50,42 @@
 <dialog id="stockDialog" aria-labelledby="syncTitle">
  <div class="activityHead"><div><small>INVENTORY</small><h2 id="syncTitle">库存同步</h2></div><button data-close-stock aria-label="关闭">×</button></div>
  <div class="syncBody">
- <div class="bar"><strong id="stockSummary"></strong><button id="viewStock" class="link">查看库存 →</button></div>
- <div class="tabs"><button data-stock-mode="memory">内存同步</button><button data-stock-mode="auto">自动同步</button><button data-stock-mode="manual">选择文件</button></div>
- <div class="syncWarning">
-  <strong>同步前请了解风险</strong>
-  <ul>
-   <li><b>账号风险</b>　读取游戏内存可能违反服务条款并导致账号处罚。游戏更新、权限限制或反作弊机制也可能使同步失败。</li>
-   <li><b>只读访问</b>　仅读取本机 Warframe.x64.exe 的临时会话凭据，用于请求官方库存接口。凭据不写入磁盘，游戏退出后失效。不会读取或保存密码。</li>
-   <li><b>本地数据</b>　自动同步和文件导入仅在本机解析并覆盖库存快照。原始文件可能含账号信息，请仅使用自己账号的可信文件，切勿分享。</li>
-   <li><b>本人确认</b>　请自行评估并承担风险。每次同步前须阅读满 3 秒并手动勾选同意。</li>
-  </ul>
- </div>
- <div id="memorySource"><p>请先启动游戏并登录目标账号，扫描期间请勿关闭游戏。</p></div>
- <div id="autoSource"><p>启用后每 5 秒检查本机 Inbox、WFHelper 已有导出目录及自定义目录，按修改时间读取最新的 inventory.json。可随时停止，每次重新打开本窗口都需重新阅读风险说明并同意。</p><code><span id="stockPath"></span>\Inbox</code></div>
- <div id="manualSource"><p>手动导入后停止监看其他来源，避免覆盖所选库存。</p><button id="chooseStock">选择库存 JSON</button><input type="file" accept=".json,application/json" id="jsonFile" hidden></div>
- <label id="stockConsent"><input type="checkbox" id="riskAccepted" disabled><span id="consentText">请先完整阅读风险说明（3 秒后可同意）</span></label><p id="stockNote" role="status"></p><div class="bar"><span class="source">仅本地保存 · 不上传库存</span><button id="scanStock" class="pink">从游戏内存同步</button></div>
+  <div class="syncStatusBar">
+   <div class="syncBadges">
+    <span id="stockStateBadge" class="syncBadge" data-state="idle" role="status" title="未同步" aria-label="同步状态：未同步"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg><b>未同步</b></span>
+    <span id="stockTimeBadge" class="syncBadge syncPill" title="上次同步时间" aria-label="上次同步时间：--"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>--</span></span>
+    <span id="stockCountBadge" class="syncBadge syncPill" title="记录数量" aria-label="记录数量：0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span>0</span></span>
+   </div>
+   <button id="viewStock" class="link">查看库存 →</button>
+  </div>
+  <div id="adminNotice" class="adminNotice" role="alert" hidden>
+   <div class="adminNoticeText">
+    <strong><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 7v5c0 5 3.8 8.5 9 9 5.2-.5 9-4 9-9V7l-9-4Z"/><path d="M12 9v4m0 4h.01"/></svg>需要管理员权限</strong>
+    <p>内存同步需要以管理员身份运行。是否以管理员模式重新启动应用？</p>
+   </div>
+   <button type="button" id="relaunchAdmin" class="pink">以管理员身份重启</button>
+  </div>
+  <div class="syncWarning" id="syncWarning">
+   <strong>同步前请了解风险</strong>
+   <ul>
+    <li><b>账号风险</b>　读取游戏内存可能违反服务条款并导致账号处罚。游戏更新、权限限制或反作弊机制也可能使同步失败。</li>
+    <li><b>只读访问</b>　仅读取本机 Warframe.x64.exe 的临时会话凭据，用于请求官方库存接口。凭据不写入磁盘，游戏退出后失效。不会读取或保存密码。</li>
+    <li><b>本地数据</b>　仅在本机解析官方接口返回的库存并覆盖本地快照，不会保存账号 ID、会话凭据或原始响应文件。</li>
+    <li><b>本人确认</b>　请自行评估并承担风险。首次同步前须阅读满 3 秒并手动勾选同意，之后无需重复确认。</li>
+   </ul>
+  </div>
+  <div id="memorySource"><p>请先启动游戏并登录目标账号，扫描期间请勿关闭游戏。</p></div>
+  <label id="stockConsent"><input type="checkbox" id="riskAccepted" disabled><span id="consentText">请先完整阅读风险说明（3 秒后可同意）</span></label>
+  <div id="syncProgress" class="syncProgress" hidden>
+   <ol class="syncSteps">
+    <li data-step="memory" data-state="idle"><i></i><span>读取内存</span></li>
+    <li data-step="fetch" data-state="idle"><i></i><span>请求库存</span></li>
+    <li data-step="parse" data-state="idle"><i></i><span>解析库存</span></li>
+   </ol>
+   <p id="syncStageText" role="status"></p>
+  </div>
+  <p id="stockNote" role="status"></p>
+  <div class="bar syncFooter"><span class="source">仅本地保存 · 不上传库存</span><button id="scanStock" class="pink">从游戏内存同步</button></div>
  </div>
 </dialog>
 <dialog id="activityDialog" aria-labelledby="activityTitle">

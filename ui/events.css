@@ -59,7 +59,7 @@
 .rvCombo [role=option]{width:100%;display:block;text-align:left;border:0;background:transparent;color:var(--text);padding:8px 12px}
 .rvCombo small{display:block;color:var(--muted)}
 .rvCombo [role=option]:is(:hover,[aria-selected=true]){background:var(--active);color:var(--rose)}
-.rvGrade{--grade:var(--muted);display:inline-flex;justify-content:center;vertical-align:middle;min-width:29px;padding:2px 5px;border-radius:7px;font-size:12px;font-weight:700;line-height:1.5;color:var(--grade);background:color-mix(in srgb,var(--grade) 12%,transparent);border:1px solid color-mix(in srgb,var(--grade) 26%,transparent)}
+.rvGrade{--grade:var(--muted);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;vertical-align:middle;min-width:36px;padding:2px 5px;border-radius:7px;font-size:12px;font-weight:700;line-height:1.5;color:var(--grade);background:color-mix(in srgb,var(--grade) 12%,transparent);border:1px solid color-mix(in srgb,var(--grade) 26%,transparent)}
 .rvGrade[data-tier=S]{--grade:light-dark(#855800,#ffda7b)}
 .rvGrade[data-tier=A]{--grade:light-dark(#086a52,#80dfbb)}
 .rvGrade[data-tier=B]{--grade:light-dark(#5846a1,#bcb6ff)}

@@ -36,14 +36,31 @@ fn card(row: &Value, saved: bool) -> Option<Value> {
     };
     let field = |original: &str, normalized: &str| &fp[if saved { normalized } else { original }];
     let weapon = field("compat", "weapon").as_str()?;
-    let disposition = catalog()["gear"][weapon].as_f64()?;
-    let rank = field("lvl", "mod_rank").as_u64().filter(|n| *n <= 8)?;
+    let (disposition, unknown_weapon) = match catalog()["gear"][weapon].as_f64() {
+        Some(d) => (d, false),
+        None if saved => (
+            fp["disposition"]
+                .as_f64()
+                .filter(|d| *d > 0.0 && *d <= 2.0)?,
+            fp["unknown_weapon"].as_bool().unwrap_or(false),
+        ),
+        None => (1.0, true),
+    };
+    let rank = if !saved && fp["lvl"].is_null() {
+        0
+    } else {
+        field("lvl", "mod_rank").as_u64().filter(|n| *n <= 8)?
+    };
     let mr = field("lvlReq", "mastery_level")
         .as_u64()
         .filter(|n| (8..=16).contains(n))?;
-    let rolls = field("rerolls", "re_rolls")
-        .as_u64()
-        .filter(|n| *n <= 99999)?;
+    let rolls = if !saved && fp["rerolls"].is_null() {
+        0
+    } else {
+        field("rerolls", "re_rolls")
+            .as_u64()
+            .filter(|n| *n <= 99999)?
+    };
     let polarity = match field("pol", "polarity").as_str()? {
         "AP_ATTACK" | "madurai" => "madurai",
         "AP_DEFENSE" | "vazarin" => "vazarin",
@@ -116,11 +133,13 @@ fn card(row: &Value, saved: bool) -> Option<Value> {
         name.push_str(parts[1].2[4].as_str()?);
     }
     name.push_str(parts[buffs - 1].2[5].as_str()?);
-    Some(
-        json!({"category":"riven_card","weapon":weapon,"name":name,"riven_type":kind,
+    let mut result = json!({"category":"riven_card","weapon":weapon,"name":name,"riven_type":kind,
         "disposition":disposition,"mod_rank":rank,"mastery_level":mr,"re_rolls":rolls,
-        "polarity":polarity,"attributes":attributes}),
-    )
+        "polarity":polarity,"attributes":attributes});
+    if unknown_weapon {
+        result["unknown_weapon"] = json!(true);
+    }
+    Some(result)
 }
 
 pub(super) fn append(data: &Value, items: &mut Vec<Value>) {
@@ -150,5 +169,46 @@ mod tests {
         invalid["attributes"][0]["stat"] = json!("unsupported");
         assert!(card(&invalid, true).is_none());
         assert!(card(&json!({"category":"rivens","count":3}), true).is_none());
+    }
+
+    #[test]
+    fn omits_zero_rank_zero_rerolls_curses_and_unknown_weapon() {
+        let fp = json!({
+            "compat":"/Lotus/Weapons/Tenno/Rifle/FutureUnreleasedRifle",
+            "lvlReq":12,
+            "pol":"AP_ATTACK",
+            "buffs":[
+                {"Tag":"WeaponCritChanceMod","Value":1073741823},
+                {"Tag":"WeaponCritDamageMod","Value":0}
+            ]
+        });
+        let row = json!({
+            "ItemType":"/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare",
+            "UpgradeFingerprint":fp.to_string()
+        });
+        let parsed = card(&row, false).expect("card with omitted defaults and unknown weapon");
+        assert_eq!(parsed["mod_rank"], 0);
+        assert_eq!(parsed["re_rolls"], 0);
+        assert_eq!(parsed["disposition"], 1.0);
+        assert_eq!(parsed["unknown_weapon"], true);
+        assert_eq!(parsed["polarity"], "madurai");
+        assert_eq!(parsed["attributes"].as_array().unwrap().len(), 2);
+        assert_eq!(card(&parsed, true).unwrap(), parsed);
+
+        let mut bad_rank = fp.clone();
+        bad_rank["lvl"] = json!(9);
+        let bad_row = json!({
+            "ItemType":"/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare",
+            "UpgradeFingerprint":bad_rank.to_string()
+        });
+        assert!(card(&bad_row, false).is_none());
+
+        let mut bad_rolls = fp;
+        bad_rolls["rerolls"] = json!(100000);
+        let bad_row = json!({
+            "ItemType":"/Lotus/Upgrades/Mods/Randomized/LotusRifleRandomModRare",
+            "UpgradeFingerprint":bad_rolls.to_string()
+        });
+        assert!(card(&bad_row, false).is_none());
     }
 }

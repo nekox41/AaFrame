@@ -7,7 +7,7 @@
       <p>
         <a href="https://github.com/nekox41/AaFrame"><img alt="Stars" src="https://img.shields.io/github/stars/nekox41/AaFrame?style=flat-square&color=e7a3c3"></a>
         <a href="https://github.com/nekox41/AaFrame/blob/master/LICENSE"><img alt="License" src="https://img.shields.io/github/license/nekox41/AaFrame?style=flat-square&color=91a9cf"></a><br>
-        <a href="https://github.com/nekox41/AaFrame"><img alt="v0.7.2" src="https://img.shields.io/badge/version-v0.7.2-c5a4dc?style=flat-square"></a>
+        <a href="https://github.com/nekox41/AaFrame"><img alt="v0.7.3" src="https://img.shields.io/badge/version-v0.7.3-c5a4dc?style=flat-square"></a>
         <a href="https://github.com/nekox41/AaFrame"><img alt="Rust + Tauri 2" src="https://img.shields.io/badge/Rust-Tauri%202-8fa9d7?style=flat-square"></a>
       </p>
       <p>
@@ -37,13 +37,13 @@ Windows 桌面事件日志在 `%LOCALAPPDATA%\AaWarframe\app.log`（轮换至 `a
 
 ## 当前开发进度
 
-**v0.7.2**
+**v0.7.3**
 
 | 模块 | 状态 | 功能 |
 | --- | --- | --- |
 | 虚空遗物 | 可用 | 实时识别奖励，置顶 Overlay 标出最高白金和杜卡德价值 |
 | 奖励历史 | 可用 | 按轮次统计奖励，根据鼠标点击推测选择，支持手动更正 |
-| 库存同步 | 可用 | 只读游戏内存同步和手动导入。每次同步前需阅读风险说明满 3 秒并确认 |
+| 库存同步 | 可用 | 只读游戏内存同步，支持管理员权限检测与一键提权重启、阶段进度提示；首次同步前需阅读风险说明满 3 秒并确认 |
 | Warframe.market | 可用 | 实时行情、订单簿、成交统计、账号登录和订单管理 |
 | 世界状态 | 可用 | 世界轮换、赏金活动和仲裁排期 |
 | 装备与成长 | 可用 | 个人资料、精通段位进度、铸造规划和材料缺口 |

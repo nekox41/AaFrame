@@ -241,7 +241,7 @@ fn overlay(app: tauri::AppHandle, labels: Vec<Value>) -> Result<u64, String> {
     Ok(id)
 }
 use std::sync::atomic::{AtomicBool, Ordering};
-static QUITTING: AtomicBool = AtomicBool::new(false);
+pub(crate) static QUITTING: AtomicBool = AtomicBool::new(false);
 
 fn restore_main(app: &tauri::AppHandle) {
     if let Some(main) = app.get_webview_window("main") {
