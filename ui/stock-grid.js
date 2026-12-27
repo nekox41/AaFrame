@@ -56,13 +56,14 @@ const stockGrid=(()=>{
   const rows=Math.max(1,Math.floor((height+12)/178))
   return {size:cols*rows,height:Math.max(166,Math.min(190,Math.floor((height+12)/rows)-12))}
  }
- let resize
+ let relicBook,resize
  function show(doc,isFoundry=false){
   const state=isFoundry?foundryState:inventoryState
   const all=isFoundry?foundry(doc.items,foundryData):inventory(doc.items,stockData,rewardCatalog,masteryData.gear)
+  if(!isFoundry)relicBook??=InventoryRelics.create(masteryData.relics,rewardCatalog)
   $('page').innerHTML=`<div class="warehouse"><div class="bar"><div id="stockTabs"></div><button id="stockManage">管理同步</button></div>
   <div id="weaponTabs"></div><div class="stockTools"><input type="search" id="stockQuery" placeholder="搜索中英文名称"><select id="stockOwned" aria-label="持有状态"><option>全部物品</option><option>已拥有</option><option>未拥有</option></select><select id="stockSort" aria-label="库存排序"><option>名称</option><option>数量从高到低</option><option>数量从低到高</option></select><span class="tag" id="stockTotal"></span><div id="stockPager"><button id="stockPrev">上一页</button><span id="stockPage"></span><button id="stockNext">下一页</button></div></div>
-  <div id="stockGrid"></div><p id="stockEmpty"></p><small id="asOf"></small></div>`
+  <div id="stockGrid"></div><p id="stockEmpty"></p><small id="asOf"></small>${isFoundry?'':InventoryRelics.dialogHtml()}</div>`
   $('stockManage').onclick=openStock
   $('asOf').textContent=stockLabel()
   function nav(id,values,field){
@@ -84,9 +85,13 @@ const stockGrid=(()=>{
    nav('weaponTabs',state.tab==='武器'?weapons:[],'group')
    const pending=isFoundry&&state.tab==='制作中'
    $('stockOwned').hidden=pending
+   const relicTab=!isFoundry&&state.tab==='遗物'
+   $('stockQuery').placeholder=relicTab?'搜索遗物或掉落部件（中英文）':'搜索中英文名称'
+   $('stockQuery').setAttribute('aria-label',$('stockQuery').placeholder)
    const q=state.query.trim().toLowerCase()
+   const byReward=relicTab&&q?relicBook.matching(q):null
    const list=all.filter(x=>(pending||state.ownership==='全部物品'||(state.ownership==='已拥有')===(x.count>0))&&(state.tab==='全部'||x.tab===state.tab)&&(state.group==='全部'||x.group===state.group)&&
-    [x.original,x.name,x.label,x.group,categories[x.category]].join(' ').toLowerCase().includes(q))
+    ([x.original,x.name,x.label,x.group,categories[x.category]].join(' ').toLowerCase().includes(q)||byReward?.has(x.name)))
    list.sort((a,b)=>(state.sort==='名称'?0:(a.count-b.count)*(state.sort==='数量从高到低'?-1:1))||a.label.localeCompare(b.label,'zh-CN',{numeric:true}))
    const grid=$('stockGrid')
    $('stockTotal').textContent=list.length+' 项'
@@ -111,14 +116,36 @@ const stockGrid=(()=>{
     const info=isFoundry?[categories[x.category],x.seconds?duration(x.seconds):x.group].filter(Boolean).join(' · '):x.tab==='Prime 部件'?[price?price+' 白金':'— 白金',estInfo?.referencePrice>0?'旧价参考':'',x.ducats?x.ducats+' 杜卡德':''].filter(Boolean).join(' · '):''
     const picture=x.img?'<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" src="https://cdn.warframestat.us/img/'+encodeURIComponent(x.img)+'">':''
     const eligible=!isFoundry&&['战甲','武器'].includes(x.tab)
+    const relicAction=!isFoundry&&x.tab==='遗物'?'<button type="button" class="stockRelicOpen" data-relic="'+safe(x.name)+'" aria-haspopup="dialog" aria-label="'+safe('查看 '+x.label+' 的掉落与价格')+'"></button>':''
     const action=eligible?(planningData.recipes[planningData.gear[x.name]]?
      '<button class="planAdd" title="添加或移出铸造规划" data-plan="'+safe(x.name)+'" aria-label="铸造规划 '+safe(x.label)+'" aria-pressed="'+planner.targets.has(x.name)+'">'+(planner.targets.has(x.name)?'✓':'＋')+'</button>':'<span class="noRecipe">无配方</span>'):''
-    return '<article class="stockTile'+(x.count?'':' missing')+'" title="'+safe([x.name,tipMeta].filter(Boolean).join(' · '))+'">'+action+'<div class="stockArt">'+icon(({战甲:1,武器:9,遗物:5,资源:4,'Prime 部件':6})[x.tab]||1)+picture+'</div><b>'+safe(x.label)+'</b><div><strong>'+Number(x.count).toLocaleString()+'</strong> '+(x.category==='crafting'?'制作中':x.count?'已拥有':'未拥有')+'</div><small>'+safe(info||x.group||categories[x.category])+'</small></article>'
+    return '<article class="stockTile'+(x.count?'':' missing')+'" title="'+safe([x.name,tipMeta].filter(Boolean).join(' · '))+'">'+relicAction+action+'<div class="stockArt">'+icon(({战甲:1,武器:9,遗物:5,资源:4,'Prime 部件':6})[x.tab]||1)+picture+'</div><b>'+safe(x.label)+'</b><div><strong>'+Number(x.count).toLocaleString()+'</strong> '+(x.category==='crafting'?'制作中':x.count?'已拥有':'未拥有')+'</div><small>'+safe(info||x.group||categories[x.category])+'</small></article>'
    }).join('')
   }
   $('stockGrid').addEventListener('load',e=>e.target.parentElement.classList.add('loaded'),true)
   $('stockGrid').addEventListener('error',e=>e.target.remove(),true)
+  const dialog=$('stockRelicDetail')
+  let selectedRelic=null
+  function paintRelic(){
+   if(!selectedRelic)return
+   $('stockRelicTitle').textContent=selectedRelic.label
+   $('stockRelicBody').innerHTML=InventoryRelics.render(relicBook.rewards(selectedRelic.name),window.marketQuotes)
+  }
+  if(dialog)dialog.onclose=()=>{
+   if(selectedRelic&&!dialog.open){
+    const previous=selectedRelic
+    selectedRelic=null
+    if(!previous.button.isConnected)grid.querySelector('[data-relic="'+CSS.escape(previous.name)+'"]')?.focus()
+   }
+  }
   $('stockGrid').onclick=e=>{
+   const relic=e.target.closest('[data-relic]')
+   if(relic&&dialog){
+    selectedRelic={name:relic.dataset.relic,label:relic.closest('article').querySelector('b').textContent,button:relic}
+    paintRelic()
+    dialog.showModal()
+    return
+   }
    const b=e.target.closest('[data-plan]')
    if(!b)return
    planner.toggle(b.dataset.plan)
@@ -138,7 +165,7 @@ const stockGrid=(()=>{
   }
   $('stockQuery').oninput=e=>setInventoryQuery(e.target.value)
   $('stockQuery').setInventoryQuery=setInventoryQuery
-  window.refreshStockPrices=()=>{if($('stockGrid')===grid)draw()}
+  window.refreshStockPrices=()=>{if($('stockGrid')===grid){if(dialog?.open)paintRelic();else draw()}}
   $('stockOwned').value=state.ownership
   $('stockOwned').onchange=e=>{state.ownership=e.target.value;reset()}
   $('stockSort').value=state.sort
