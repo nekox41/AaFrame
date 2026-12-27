@@ -30,16 +30,20 @@ const fissures=(()=>{
  function mount(){
   const bar=$('fissureFilters')
   if(!bar)return
-  bar.innerHTML='<select id="fissureEra" aria-label="筛选纪元"><option value="">全部纪元</option>'+eras.map(x=>'<option>'+x+'</option>').join('')+'</select><select id="fissureType" aria-label="筛选任务类型"><option value="">全部任务</option></select><span id="fissureCount" class="source"></span>'
+  bar.innerHTML=`<div class="fissureModes" role="group" aria-label="裂缝模式">${groups.map(name=>`<button type="button" data-fissure-mode="${name}" aria-pressed="${name===group}">${name}</button>`).join('')}</div>
+   <div class="fissureCriteria" role="group" aria-label="筛选裂缝"><select id="fissureEra" aria-label="筛选裂缝等级"><option value="">全部纪元</option>${eras.map(x=>'<option>'+x+'</option>').join('')}</select><select id="fissureType" aria-label="筛选任务类型"><option value="">全部任务</option></select></div>
+   <span id="fissureCount" class="source"></span>`
+  const modes=bar.querySelectorAll('[data-fissure-mode]')
+  modes.forEach(b=>b.onclick=()=>{
+   group=b.dataset.fissureMode
+   modes.forEach(el=>el.setAttribute('aria-pressed',el===b))
+   render()
+  })
   $('fissureEra').value=era
   $('fissureEra').onchange=e=>{era=e.target.value;render()}
   $('fissureType').onchange=e=>{missionType=e.target.value;render()}
  }
- function setGroup(next){
-  if(groups.includes(next))group=next
- }
- function render(now=Date.now(),groupIndex=null){
-  if(groupIndex!=null&&groups[groupIndex])group=groups[groupIndex]
+ function render(now=Date.now()){
   const box=$('fissures')
   if(!box||box.hidden)return
   const list=box.querySelector('.riftList')
@@ -69,6 +73,6 @@ const fissures=(()=>{
   }
   list.querySelectorAll('time').forEach((t,i)=>{if(rows[i])t.textContent=duration(rows[i].end-now)})
  }
- return {parse,filter,missionTypes,groups,eras,types,mount,setGroup,render}
+ return {parse,filter,missionTypes,groups,eras,types,mount,render}
 })()
 if(typeof module!=='undefined')module.exports=fissures

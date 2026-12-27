@@ -1,7 +1,11 @@
 #sections{flex-wrap:wrap;row-gap:8px}
 .fissureFilters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 8px}
 .fissureFilters select{padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--control);color:var(--text);font-size:13px}
-.fissureFilters #fissureCount{margin-left:auto}
+.fissureModes,.fissureCriteria{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.fissureModes button{font-size:13px;white-space:nowrap}
+.fissureModes button[aria-pressed=true]{background:var(--active);color:var(--rose);border-color:var(--rose)}
+.fissureCriteria{margin-left:auto}
+.fissureFilters #fissureCount{white-space:nowrap}
 #fissures{margin:4px 0 0}
 #fissures .riftList{max-height:360px;overflow:auto;margin-top:8px}
 #riven .bar,#notifyCenter .bar,.rvDialog .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
