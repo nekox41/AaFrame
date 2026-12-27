@@ -131,12 +131,12 @@ const wmMarket=(()=>{
   MarketQueue.observe(queue)
   window.addEventListener('pagehide',()=>{if(saveTimer)save()})
  }
- function runRefresh({force=false,ducats=false}={}){
+ function runRefresh({force=false,ducats=false,archive=false}={}){
   if(refreshPromise)return refreshPromise
-  if(!ducats&&!store.shouldFetchRelics(Date.now(),force))return
+  if(!ducats&&!archive&&!store.shouldFetchRelics(Date.now(),force))return
   clearTimeout(retryTimer)
-  paint(ducats?'正在更新 Prime 部件':'正在初始化昨日行情')
-  refreshPromise=store.refresh({fetcher:invokeFetch,force,ducats}).then(async result=>{
+  paint(ducats?'正在更新 Prime 部件':archive?'正在刷新昨日行情':'正在初始化昨日行情')
+  refreshPromise=store.refresh({fetcher:invokeFetch,force,ducats,archive}).then(async result=>{
    if(result.changed)repaint()
    await save()
    return result

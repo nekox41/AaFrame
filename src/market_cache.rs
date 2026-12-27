@@ -215,16 +215,64 @@ fn save_to_dir(
     Ok(())
 }
 
-fn read_limited_body(reader: impl Read, limit: usize) -> Result<String, String> {
-    let mut buf = Vec::new();
-    reader
-        .take((limit + 1) as u64)
-        .read_to_end(&mut buf)
-        .map_err(|_| "读取响应失败".to_string())?;
-    if buf.len() > limit {
-        return Err("响应超出大小限制".into());
+fn transport_code(kind: ureq::ErrorKind, message: &str) -> &'static str {
+    use ureq::ErrorKind::*;
+    if message.contains("timed out") || message.contains("timeout") {
+        return "timeout";
     }
-    String::from_utf8(buf).map_err(|_| "响应不是有效 UTF-8".to_string())
+    match kind {
+        UnknownScheme => "tls_config",
+        Dns => "dns_error",
+        ConnectionFailed if message.contains("native_tls") => "tls_error",
+        ConnectionFailed => "connect_error",
+        BadStatus | BadHeader => "invalid_content",
+        _ => "network_error",
+    }
+}
+
+fn fetch_archive(url: &str, limit: usize, timeout: Duration) -> Value {
+    let Ok(tls) = ureq::native_tls::TlsConnector::new() else {
+        return json!({"kind":"tls_config","status":0});
+    };
+    let agent = ureq::AgentBuilder::new()
+        .tls_connector(std::sync::Arc::new(tls))
+        .timeout_connect(Duration::from_secs(10))
+        .timeout(timeout)
+        .redirects(0)
+        .build();
+    let response = agent
+        .get(url)
+        .set("Accept", "application/json")
+        .set("User-Agent", concat!("AaWarframeTools/", env!("CARGO_PKG_VERSION")))
+        .call();
+    let resp = match response {
+        Ok(resp) if resp.status() == 200 => resp,
+        Ok(resp) | Err(ureq::Error::Status(_, resp)) => {
+            let retry = resp.header("retry-after").and_then(|v| v.parse::<u64>().ok());
+            return json!({"kind":"http_error","status":resp.status(),"retryAfterSec":retry});
+        }
+        Err(ureq::Error::Transport(t)) => {
+            let kind = transport_code(t.kind(), &t.to_string().to_lowercase());
+            return json!({"kind":kind,"status":0});
+        }
+    };
+    let html = resp.header("content-type").unwrap_or("").to_lowercase().contains("text/html");
+    let mut buf = Vec::new();
+    let result = resp.into_reader().take((limit + 1) as u64).read_to_end(&mut buf);
+    let bytes = buf.len();
+    let kind = match result {
+        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => "timeout",
+        Err(_) => "read_error",
+        Ok(_) if bytes > limit => "response_limit",
+        Ok(_) if html => "invalid_content",
+        Ok(_) => match String::from_utf8(buf) {
+            Ok(body) if !body.trim_start().starts_with('<') => {
+                return json!({"kind":"ok","status":200,"bytes":bytes,"body":body});
+            }
+            _ => "invalid_content",
+        },
+    };
+    json!({"kind":kind,"status":200,"bytes":bytes})
 }
 
 #[tauri::command]
@@ -273,77 +321,22 @@ pub async fn market_fetch_batch(source: String, date: Option<String>) -> Result<
                 Err(_)=>json!({"ok":false,"status":0,"kind":"network_error","error":"网络连接失败或超时","fetchedAt":fetched_at}),
             });
         }
-        let agent = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_secs(10))
-            .timeout(timeout)
-            .redirects(0)
-            .build();
-        let req = agent
-            .get(&url)
-            .set("Accept", "application/json")
-            .set("User-Agent", concat!("AaWarframeTools/", env!("CARGO_PKG_VERSION")));
-        let fetched_at = now_ms();
-        match req.call() {
-            Ok(resp) => {
-                let status = resp.status();
-                let ctype = resp.header("content-type").unwrap_or("").to_lowercase();
-                if ctype.contains("text/html") {
-                    return Ok(json!({
-                        "ok": false,
-                        "status": status,
-                        "kind": "invalid_content",
-                        "error": "返回内容异常（HTML）",
-                        "fetchedAt": fetched_at
-                    }));
-                }
-                let body = read_limited_body(resp.into_reader(), limit)?;
-                let trimmed = body.trim_start();
-                if trimmed.starts_with('<') {
-                    return Ok(json!({
-                        "ok": false,
-                        "status": status,
-                        "kind": "invalid_content",
-                        "error": "返回内容异常（非 JSON）",
-                        "fetchedAt": fetched_at
-                    }));
-                }
-                Ok(json!({
-                    "ok": true,
-                    "status": status,
-                    "body": body,
-                    "source": source,
-                    "date": date,
-                    "fetchedAt": fetched_at
-                }))
-            }
-            Err(ureq::Error::Status(code, resp)) => {
-                let retry_after = resp
-                    .header("retry-after")
-                    .and_then(|v| v.parse::<u64>().ok());
-                let kind = match code {
-                    404 => "not_found",
-                    429 => "rate_limited",
-                    509 => "bandwidth_limited",
-                    500..=599 => "server_error",
-                    _ => "http_error",
-                };
-                Ok(json!({
-                    "ok": false,
-                    "status": code,
-                    "kind": kind,
-                    "retryAfterSec": retry_after,
-                    "error": format!("HTTP {code}"),
-                    "fetchedAt": fetched_at
-                }))
-            }
-            Err(ureq::Error::Transport(t)) => Ok(json!({
-                "ok": false,
-                "status": 0,
-                "kind": if t.to_string().to_lowercase().contains("timed out") { "timeout" } else { "network_error" },
-                "error": "网络连接失败或超时",
-                "fetchedAt": fetched_at
-            })),
-        }
+        let started = std::time::Instant::now();
+        let mut result = fetch_archive(&url, limit, timeout);
+        let elapsed = started.elapsed().as_millis() as u64;
+        let code = result["kind"].as_str().unwrap_or("unknown");
+        // Only the validated date, fixed codes and numeric diagnostics reach the log.
+        crate::trace(&format!(
+            "market relics_run date={} code={} http={} elapsed_ms={} bytes={}",
+            date.as_deref().unwrap_or_default(), code, result["status"], elapsed,
+            result["bytes"].as_u64().unwrap_or(0)
+        ));
+        result["ok"] = json!(code == "ok");
+        result["source"] = json!(source);
+        result["date"] = json!(date);
+        result["elapsedMs"] = json!(elapsed);
+        result["fetchedAt"] = json!(now_ms());
+        Ok(result)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -352,6 +345,16 @@ pub async fn market_fetch_batch(source: String, date: Option<String>) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn archive_errors_distinguish_tls_dns_and_connectivity() {
+        use ureq::ErrorKind::*;
+        assert_eq!(transport_code(UnknownScheme, ""), "tls_config");
+        assert_eq!(transport_code(Dns, ""), "dns_error");
+        assert_eq!(transport_code(ConnectionFailed, "native_tls connect failed"), "tls_error");
+        assert_eq!(transport_code(ConnectionFailed, "refused"), "connect_error");
+        assert_eq!(transport_code(Io, "native_tls handshake timed out"), "timeout");
+    }
 
     #[test]
     fn allowlist_rejects_arbitrary_sources_and_bad_dates() {

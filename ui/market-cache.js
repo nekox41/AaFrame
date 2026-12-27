@@ -21,7 +21,7 @@ const MarketCache=(()=>{
 
  // Only these fields and symbolic codes can reach the diagnostics UI and on-disk history.
  const sourceKeys=['relicsRun','statistics','ducats']
- const reasons=new Set(['ok','not_published','timeout','network_error','http_error','rate_limited','bandwidth_limited','server_error','not_found','invalid_content','invalid_structure','no_items','abnormally_small','older_date','response_limit','request_failed','unknown'])
+ const reasons=new Set(['ok','not_published','timeout','dns_error','tls_config','tls_error','connect_error','read_error','network_error','http_error','rate_limited','bandwidth_limited','server_error','not_found','invalid_content','invalid_structure','no_items','abnormally_small','older_date','response_limit','request_failed','unknown'])
  const timestamp=v=>Number.isSafeInteger(v)&&v>=0&&v<8640000000000000?v:0
  const isoDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:''
  const http=v=>Number.isInteger(v)&&v>=100&&v<=599?v:0
@@ -31,7 +31,9 @@ const MarketCache=(()=>{
  }
  function cleanEvent(x){
   if(!x||!sourceKeys.includes(x.source)||!reasons.has(x.code)||!timestamp(x.at))return null
-  return {source:x.source,at:x.at,date:isoDate(x.date),code:x.code,http:http(x.http)}
+  const event={source:x.source,at:x.at,date:isoDate(x.date),code:x.code,http:http(x.http)}
+  for(const k of ['elapsedMs','bytes'])if(Number.isSafeInteger(x[k])&&x[k]>=0)event[k]=x[k]
+  return event
  }
  function responseCode(r){
   const n=http(r?.status)
@@ -40,7 +42,7 @@ const MarketCache=(()=>{
   if(n===404)return 'not_found'
   if(n>=500)return 'server_error'
   if(n>=400)return 'http_error'
-  return ['timeout','network_error','invalid_content'].includes(r?.kind)?r.kind:'request_failed'
+  return ['http_error','response_limit','timeout','dns_error','tls_config','tls_error','connect_error','read_error','network_error','invalid_content'].includes(r?.kind)?r.kind:'request_failed'
  }
  function create({wmItems={},rewardCatalog={},policy=MarketPolicy,history=MarketHistory,nowFn=Date.now}={}){
   const idx=history.indexCatalog(wmItems)
@@ -193,6 +195,12 @@ const MarketCache=(()=>{
      if(rec.volatile===true)volatileSet.add(vkey)
     }
    }
+   // Older builds scheduled retries even after a successful bootstrap.
+   // Keep failures in the journal, but do not advertise a retry that will never run.
+   const r=metadata.relicsRun
+   if(hasArchive()&&r.retryAfter){
+    Object.assign(r,{status:'cached',code:'',http:0,retryAfter:0,checkedUnpublishedDate:''})
+   }
   }
 
   function exportSnapshot(){
@@ -318,9 +326,13 @@ const MarketCache=(()=>{
    return {applied:true,updated,itemCount:parsed.itemCount}
   }
 
-  function shouldFetchRelics(now=nowFn(),force=false){
+  function hasArchive(){
    const m=metadata.relicsRun
-   return !(m.observedDate&&m.itemCount&&estimates.size)&&(force||now>=m.retryAfter)
+   return !!(m.observedDate&&m.itemCount&&estimates.size)
+  }
+
+  function shouldFetchRelics(now=nowFn(),force=false){
+   return !hasArchive()&&(force||now>=metadata.relicsRun.retryAfter)
   }
 
   function target(name,options={}){
@@ -356,7 +368,7 @@ const MarketCache=(()=>{
    return {changed:true,code}
   }
 
-  async function refresh({fetcher,force=false,ducats=false}={}){
+  async function refresh({fetcher,force=false,ducats=false,archive=false}={}){
    if(inflightRefresh)return inflightRefresh
    inflightRefresh=(async()=>{
     const now=nowFn()
@@ -364,11 +376,11 @@ const MarketCache=(()=>{
     const errors=[]
 
     let attempted=false
-    function record(key,date,code,status){
+    function record(key,date,code,status,response){
      attempted=true
      const at=nowFn(),h=http(status)
      metadata[key].lastAttemptAt=at
-     const entry=cleanEvent({source:key,date,at,code,http:h})
+     const entry=cleanEvent({source:key,date,at,code,http:h,elapsedMs:response?.elapsedMs,bytes:response?.bytes})
      if(entry){journal.push(entry);if(journal.length>36)journal.shift()}
     }
     async function attempt(key,source,date,apply){
@@ -386,7 +398,7 @@ const MarketCache=(()=>{
      }
      if(key==='relicsRun'&&code==='not_found')code='not_published'
      const status=http(r?.status)
-     record(key,date,code,status)
+     record(key,date,code,status,r)
      return {code,status,wait:Math.max(0,Number(r?.retryAfterSec)||0)*1000}
     }
     function outcome(key,r,delay=0){
@@ -398,10 +410,10 @@ const MarketCache=(()=>{
     if(ducats&&now>=metadata.ducats.retryAfter){
      const r=await attempt('ducats','ducats','',(body,fetchedAt)=>applyDucats(history.parseDucats(body,{wmItems,fetchedAt})))
      outcome('ducats',r,r.status===429||r.status===509?60000:0)
-    }else if(!ducats&&shouldFetchRelics(now,force)){
+    }else if(!ducats&&(archive||shouldFetchRelics(now,force))){
      const date=history.utcDateString(now-policy.DAY)
      const r=await attempt('relicsRun','relics_run',date,(body,fetchedAt)=>applyRelicsRun(history.parseRelicsRun(body,{wmItems,date,fetchedAt})))
-     outcome('relicsRun',r,r.code==='ok'?0:r.code==='not_published'?policy.RELICS_RETRY_DELAY:30*60000)
+     outcome('relicsRun',r,hasArchive()?0:r.code==='not_published'?policy.RELICS_RETRY_DELAY:30*60000)
     }
     return {changed,attempted,errors,itemCount:uniqueItemCount(),status:getMarketStatus()}
    })().finally(()=>{inflightRefresh=null})
@@ -423,6 +435,7 @@ const MarketCache=(()=>{
    const hasError=r.status==='error'||d.status==='error'||metadata.ducats.status==='error'
    return {
     busy,
+    initialized:hasArchive(),
     itemCount:count,
     observedDate:r.observedDate||'',
     lastFetchedAt:lastFetched,

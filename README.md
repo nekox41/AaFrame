@@ -7,7 +7,7 @@
       <p>
         <a href="https://github.com/nekox41/AaFrame"><img alt="Stars" src="https://img.shields.io/github/stars/nekox41/AaFrame?style=flat-square&color=e7a3c3"></a>
         <a href="https://github.com/nekox41/AaFrame/blob/master/LICENSE"><img alt="License" src="https://img.shields.io/github/license/nekox41/AaFrame?style=flat-square&color=91a9cf"></a><br>
-        <a href="https://github.com/nekox41/AaFrame"><img alt="v0.7.1" src="https://img.shields.io/badge/version-v0.7.1-c5a4dc?style=flat-square"></a>
+        <a href="https://github.com/nekox41/AaFrame"><img alt="v0.7.2" src="https://img.shields.io/badge/version-v0.7.2-c5a4dc?style=flat-square"></a>
         <a href="https://github.com/nekox41/AaFrame"><img alt="Rust + Tauri 2" src="https://img.shields.io/badge/Rust-Tauri%202-8fa9d7?style=flat-square"></a>
       </p>
       <p>
@@ -29,15 +29,15 @@ AaFrame 是一款本地优先、基于 Rust + Tauri 2 的轻量 Warframe 桌面�
 
 在侧栏 **设置** 中选择浮层推荐偏好、切换自动记录、调整主题与紧凑布局、进入事件订阅。开核桃页面保留本轮结果、待确认操作及明细筛选。
 
-**设置 → 公开市场行情** 显示本地缓存、排队数量和各来源状态。首次初始化从 Relics.run 获取 UTC 昨日统计，失败后稍候重试。已有有效归档的用户沿用本地缓存。之后只为正在查看且价格缺失或过期的物品查询 WM 成交统计。库存 Prime 部件、遗物详情和精通规划的“用白金补齐”支持手动刷新当前可见物品。设置页也可手动更新 Prime 部件。
+**设置 → 市场数据** 显示本地缓存、排队数量和各来源状态。首次初始化从 Relics.run 获取 UTC 昨日统计，失败后稍候重试。已有有效归档的用户沿用本地缓存。之后只为正在查看且价格缺失或过期的物品查询 WM 成交统计。库存 Prime 部件、遗物详情和精通规划的“用白金补齐”支持手动刷新当前可见物品。点击 Relics.run 行的刷新图标可重新下载昨日归档。顶部刷新图标单独更新 WM Ducats 部件行情。
 
-参考价优先取最近 24 小时分时成交中位价的成交量加权中位数。成交不足 5 件时扩大到 48 小时，再尝试 7 天日统计。查询失败时保留旧价。最近 36 次请求只记录来源、时间和状态，不记录完整 URL、响应内容或账号。
+参考价优先取最近 24 小时分时成交中位价的成交量加权中位数。成交不足 5 件时扩大到 48 小时，再尝试 7 天日统计。查询失败时保留旧价。最近 36 次请求记录来源、时间和状态，Relics.run 还记录统计日期、耗时和读取字节数，不记录完整 URL、响应内容或账号。
 
-Windows 桌面事件日志在 `%LOCALAPPDATA%\AaWarframe\app.log`（轮换至 `app.previous.log`），主要记录奖励、识别和浮层等事件；行情诊断另外保存在 `%LOCALAPPDATA%\AaWarframe\market\metadata-v1.json`。旧版本没有完整逐次行情历史，仅凭“网络异常”不能定位故障源。
+Windows 桌面事件日志在 `%LOCALAPPDATA%\AaWarframe\app.log`（轮换至 `app.previous.log`），记录奖励、识别、浮层和 Relics.run 下载结果（搜索 `market relics_run`）；行情诊断另外保存在 `%LOCALAPPDATA%\AaWarframe\market\metadata-v1.json`。旧版本没有完整逐次行情历史，仅凭“网络异常”不能定位故障源。
 
 ## 当前开发进度
 
-**v0.7.1**
+**v0.7.2**
 
 | 模块 | 状态 | 功能 |
 | --- | --- | --- |

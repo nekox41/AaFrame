@@ -176,6 +176,24 @@ with sync_playwright() as p:
     assert page.locator('#wmHits button').nth(1).evaluate("el=>el.classList.contains('focus')")
     key('Escape')
     assert page.is_hidden('#wmHits')
+    # Upgrading a populated cache must not trigger another automatic archive request.
+    page.evaluate("""() => {
+      const saved=JSON.parse(localStorage.__mockMarketCache)
+      saved.metadata.relicsRun={status:'error',code:'network_error',observedDate:'2026-12-25',
+        fetchedAt:Date.now()-10000,retryAfter:Date.now()+60000,itemCount:1}
+      saved.metadata.ducats.status='ok'
+      localStorage.__mockMarketCache=JSON.stringify(saved)
+    }""")
+    page.reload()
+    page.locator('#nav [data-go="15"]').click()
+    page.wait_for_function("document.getElementById('marketHealth').textContent==='正常'")
+    assert page.evaluate('window.batches || []') == []
+    page.click('#priceOffline')
+    page.wait_for_function('!!window.resumePrice')
+    page.evaluate("resumePrice({ok:false,status:0,kind:'tls_error',elapsedMs:31,bytes:0})")
+    page.wait_for_function("document.getElementById('marketJournal').textContent.includes('TLS 握手失败')")
+    assert '31 ms' in page.text_content('#marketJournal')
+    assert page.evaluate('batches') == ['relics_run']
     page.goto((ui/'overlay.html').as_uri())
     for width in (740,972,1296):
         page.set_viewport_size({'width':width,'height':156})
