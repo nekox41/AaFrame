@@ -1,9 +1,9 @@
 const stockGate=StockConsent.createReadGate({duration:3000})
-const inventoryTabs=new Set([1,2,3,4,5,8,9,12,10])
+const inventoryTabs=new Set([1,2,3,4,8,12,10])
 const stockModes=new Set(['memory','auto','manual'])
 const stock={snapshot:null,mode:stockModes.has(localStorage.inventoryMode)?localStorage.inventoryMode:'memory',enabled:false,busy:false,status:{},last:0,message:'请阅读风险说明，满 3 秒后勾选同意再同步。'}
 const categories={allParts:'部件',relics:'遗物',mods:'MOD',arcanes:'赋能',misc:'资源与杂项',recipes:'蓝图',frames:'战甲',weapons:'武器',companions:'同伴',gear:'消耗品',cosmetics:'外观',rivens:'紫卡',crafting:'制作中'}
-const inventoryFilters={2:['recipes','crafting','allParts'],3:['frames','weapons','companions'],4:['misc','gear'],5:['relics'],8:['rivens'],9:['mods','arcanes']}
+const inventoryFilters={2:['recipes','crafting','allParts'],3:['frames','weapons','companions'],4:['misc','gear'],8:['rivens']}
 const locked=i=>inventoryTabs.has(+i)&&!stock.snapshot
 function stockLabel(){
  const snap=stock.snapshot

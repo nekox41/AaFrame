@@ -26,14 +26,13 @@ $('rewardGoal').value=window.localStorage?.rewardGoal==='ducats'?'ducats':'plat'
 $('rewardGoal').onchange=()=>{window.localStorage.rewardGoal=$('rewardGoal').value}
 let activeReward=false
 async function scan(path,kind,trigger=null){
- if(kind==='refinement'&&!refreshGuide())return false
+ if(kind==='refinement'&&!hasGuideInventory())return false
  const liveReward=kind==='reward'&&!path
  if(activeReward||busy&&!trigger)return false
  if(liveReward){activeReward=true;roundState('识别中')}
  busy=true
  window.paintModelBusy?.()
 
- $('info').textContent='正在识别…'
  if(kind==='reward')data=null
  try{
  const result=await window.__TAURI__.core.invoke('recognize',{path,kind,trigger})
@@ -61,12 +60,10 @@ async function scan(path,kind,trigger=null){
   await showGuide(labels).catch(()=>null)
  }
  }
- $('info').textContent='识别完成 · '+new Date().toLocaleTimeString()
  return true
  }catch(e){
  const reason=String(e?.message??e??'').trim()||'未知原因'
  if(liveReward&&!data)roundState('识别失败',reason)
- $('info').textContent=reason
  return false
  }
  finally{if(liveReward)activeReward=false;busy=false;window.checkModel?.()}
@@ -80,37 +77,16 @@ window.__TAURI__?.event.listen('reward',({payload})=>{
  rewardStatus('received')
  return scan('','reward',payload)
 })
-$('run').onclick=()=>{
- const kind='refinement'
- if(kind==='refinement'&&!refreshGuide())return
- $('info').textContent='请在 3 秒内切换至 Warframe'
- setTimeout(()=>scan('','refinement'),3000)
-}
-
-
-
 const guide=typeof module==='undefined'?RelicGuide:require('./relic-guide.js')
 let guideSnapshot=null
 const guideItems=()=>guideSnapshot?.items
 const showGuide=labels=>window.__TAURI__.core.invoke('overlay',{labels}).catch(e=>{rewardStatus('overlay_failed');throw e})
-function setGuideSnapshot(doc){guideSnapshot=doc;refreshGuide()}
-function refreshGuide(){
- const ready=!!guideItems()?.some(x=>x.category==='relics'&&x.count>0)
- $('guideShow').disabled=$('guideRefine').disabled=$('guideEra').disabled=!ready
- $('run').disabled=!ready
- return ready
-}
-refreshGuide()
+function setGuideSnapshot(doc){guideSnapshot=doc}
+const hasGuideInventory=()=>!!guideItems()?.some(x=>x.category==='relics'&&x.count>0)
 async function guideRelics(era,live,refine=false){
- if(!refreshGuide())throw Error('请先同步遗物库存')
+ if(!hasGuideInventory())throw Error('请先同步遗物库存')
  const labels=(refine?guide.refine:guide.recommend)(era,guideItems())
 
  if(!labels.length)throw Error(!guideItems()?'请先同步库存':!era?'未识别时代，请手动选择':'库存中没有匹配该时代的遗物名称')
  if(live)await showGuide(labels)
-}
-for(const id of ['guideShow','guideRefine'])$(id).onclick=async()=>{
- try{
-  await guideRelics($('guideEra').value,true,id==='guideRefine')
-  $('info').textContent=$(id).textContent+' · 12 秒'
- }catch(e){$('info').textContent=String(e)}
 }
