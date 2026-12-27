@@ -132,10 +132,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'Node unit tests failed' }
           foreach ($crate in @('ocr-det', 'ocr-rec', 'ocr-reward', 'ocr-riven-refinement', 'ocr-runtime', 'market-public')) {
             Write-Output "Testing crate: $crate"
-            cargo test --locked --release --manifest-path "crates/$crate/Cargo.toml"
+            cargo test --locked --manifest-path "crates/$crate/Cargo.toml"
             if ($LASTEXITCODE) { throw "Native crate tests failed: $crate" }
           }
-          cargo test --locked --release -q
+          cargo test --locked -q
           if ($LASTEXITCODE) { throw 'Application tests failed' }
 
       - name: Build optimized Release binary
