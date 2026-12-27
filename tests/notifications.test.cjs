@@ -1,6 +1,6 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const {match,unique,changes}=require('../ui/notifications.js')
+const {match,unique}=require('../ui/notifications.js')
 test('平原提前和准时共用键，赏金关键词与裂缝组合条件独立匹配',()=>{
  const c={cycle:true,region:0,phase:'夜晚',advance:5,bounty:true,keyword:'库,救援',fissure:true,group:'钢铁裂缝',type:'捕获',era:'后纪',location:'地球'}
  const s={cycles:[['白昼','夜晚',300000,6000000]],regionName:'夜灵平野',jobs:[{name:'救援',id:1},{name:'防御',id:2}],fissures:[{group:'钢铁裂缝',type:'捕获',era:'后纪',place:'地球 · A',id:'a'}]}
@@ -10,13 +10,24 @@ test('平原提前和准时共用键，赏金关键词与裂缝组合条件独�
  assert.deepEqual(unique(match(c,s,300000),seen),[])
  assert.deepEqual(match({...c,cycle:false,bounty:false,location:'金星'},s,300000),[])
 })
-test('市场变动以账号隔离，首次同步不推送，重复事件只推送一次',()=>{
- const a={user:'a',orders:[{id:1,platinum:20,quantity:1,visible:true}]}
- const b={user:'a',orders:[{...a.orders[0],platinum:21}]}
- assert.deepEqual(changes(null,a),[])
- assert.deepEqual(changes(a,{...b,user:'b'}),[])
- assert.deepEqual(changes(a,a),[])
- assert.equal(unique([...changes(a,b),...changes(a,b)],new Set()).length,1)
- assert.equal(changes(a,{user:'a',orders:[]}).length,1)
+test('旧的个人订单订阅会迁移，不产生挂单轮询或通知，其他设置与历史保留',()=>{
+ const fs=require('node:fs'),vm=require('node:vm')
+ const config={market:true,cycle:false,bounty:false,fissure:false,keyword:'救援',region:'0'}
+ const store=new Map([['aa.notify.config',JSON.stringify(config)],['aa.notify.history','[]']])
+ const calls=[],timers=[],handlers={},nodes={}
+ const $=id=>nodes[id]??={lastElementChild:{},showModal(){this.open=true}}
+ const ctx={document:{},$,safe:String,moods:[],regions:['夜灵平野'],fissures:{groups:[],eras:[],types:{}},fissureNodes:{},
+   localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},world:{last:Date.now(),busy:true},
+   window:{__TAURI__:{core:{invoke:(...a)=>calls.push(a)},event:{listen:(k,f)=>handlers[k]=f}}},
+   setInterval:f=>timers.push(f)}
+ vm.runInNewContext(fs.readFileSync(require.resolve('../ui/notifications.js'),'utf8'),ctx)
+ const {market:_,...rest}=config
+ assert.deepEqual(JSON.parse(store.get('aa.notify.config')),{phase:'夜晚',advance:'5',...rest})
+ $('notifyBtn').onclick()
+ assert.doesNotMatch($('notifyCenter').innerHTML,/name="market"|WM 订单/)
+ for(const k of ['cycle','bounty','fissure'])assert.match($('notifyCenter').innerHTML,new RegExp('name="'+k+'"'))
+ assert.equal($('notifyBtn').lastElementChild.hidden,true)
+ timers[0]();handlers['background-tick']()
+ assert.deepEqual(calls,[])
+ assert.equal(store.get('aa.notify.history'),'[]')
 })
-
