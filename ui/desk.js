@@ -1,16 +1,17 @@
 // Numeric route IDs are stable; keep retired slots 5 and 9 empty.
-const names=['总览','库存管理','铸造厂','精通进度','资源规划',,'开核桃','市场交易','我的紫卡',,'个人资料','仲裁','铸造规划','紫卡交易','紫卡监听']
+const names=['总览','库存管理','铸造厂','精通进度','资源规划',,'开核桃','市场交易','我的紫卡',,'个人资料','仲裁','铸造规划','紫卡交易','紫卡监听','设置']
 const paths=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10','M4 20L16 8M10 5l4-3 8 8-3 4zM3 21l3-1-2-2z','M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z','M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5','M12 2l9 10-9 10-9-10zM12 2l4 10-4 10-4-10z','M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8Q3 8 6 4T12 8Q21 8 18 4T12 8','M3 7h17l-4-4M21 17H4l4 4','M6 3h12l3 9-9 10-9-10zM3 12h18M6 3l6 9 6-9','M3 4h18v16H3zM7 8h3v8H7zM14 8h3v8h-3z','M3 6h5m4 0h9M3 18h10m4 0h4M8 4h4v4H8zM13 16h4v4h-4z']
 paths.push('M12 2l8 4v6q0 6-8 10-8-4-8-10V6zM8 12l3 3 5-6')
 paths.push(paths[2],'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 8 0 0 1 16 0')
 paths[10]=paths.pop()
 paths[13]='M12 2 3 8l9 14 9-14zM3 8h18M8 8l4 14 4-14-4-6z'
 paths[14]='M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zm4 10q3 3 6 0'
+paths[15]='M3 6h18M3 12h18M3 18h18M8 3v6M16 9v6M9 15v6'
 const icon=i=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[i]}"/></svg>`
 const modules={}
 let current=0,stars=new Set(JSON.parse(localStorage.stars||'[]')),only=false
 const navButton=i=>`<button data-go="${i}">${icon(i)}${names[i]}</button>`
-$('nav').innerHTML=[0,1,2,3,4,7,6,8,11].flatMap(i=>i===7?[7,13]:[i]).map(i=>({0:'',1:'装备与成长',7:'裂缝与交易',11:'世界轮换'}[i]?`<small data-nav-group>${({1:'装备与成长',7:'裂缝与交易',11:'世界轮换'})[i]}</small>`:'')+navButton(i)).join('')
+$('nav').innerHTML=[0,1,2,3,4,7,6,8,11,15].flatMap(i=>i===7?[7,13]:[i]).map(i=>({0:'',1:'装备与成长',7:'裂缝与交易',11:'世界轮换',15:'应用'}[i]?`<small data-nav-group>${({1:'装备与成长',7:'裂缝与交易',11:'世界轮换',15:'应用'})[i]}</small>`:'')+navButton(i)).join('')
 const planParent=document.querySelector('#nav [data-go="4"]')
 const planMenu=document.createElement('div')
 planMenu.id='planMenu'
@@ -76,8 +77,10 @@ function go(i){
  $('title').textContent=names[i]
  document.querySelectorAll('aside button').forEach(b=>b.classList.toggle('active',+b.dataset.go===(i===12?4:i===14?13:i)))
  $('rounds').hidden=i!==6
+ $('settings').hidden=i!==15
  $('page').innerHTML=''
  window.scrollTo(0,0)
+ if(i===15){window.AaSettings?.paint();return}
  if(inventoryTabs.has(i))return renderInventory(i)
  if(!i)return dashboard()
  if(i===11)return showArbitration()
@@ -102,7 +105,7 @@ function show(key){
  $('detail').showModal()
 }
 const searchBox=$('search'),resultsBox=$('results')
-const aliases={1:'内存',8:'紫卡管理'}
+const aliases={1:'内存',8:'紫卡管理',15:'设置 偏好 日志 行情诊断 自动记录 紧凑 主题'}
 let options=[],cursor=0,returnFocus
 function highlight(index){
  cursor=index

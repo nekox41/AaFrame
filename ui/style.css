@@ -79,24 +79,14 @@ article,.stat,.cycle{box-shadow:inset 0 1px 0 var(--surfaceHi),var(--shadowCard)
 #roundList small{display:block}
 #roundList button{white-space:nowrap;padding:6px 10px}
 #noRounds:not(:empty){padding:44px 0;text-align:center}
-#priceInit{padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
-#priceInit .bar{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;flex-wrap:wrap}
-#priceInit .priceTrack{margin:6px 0}
 .roundLive{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;color:var(--muted);font-size:13px}
 #roundState{flex:1 1 210px;overflow-wrap:anywhere}
 #roundState:has(+ #roundDiag:not([hidden])){color:var(--rose)}
-.roundLive button,#priceInit button,#rewardGoal{padding:5px 9px;font-size:12px}
-#priceDock{display:grid;grid-template-columns:1fr auto;gap:4px 10px;text-align:left}
+.roundLive button{padding:5px 9px;font-size:12px}
 #results [aria-selected=true]{background:var(--active);color:var(--rose);outline:1px solid var(--rose)}
-#priceDock[hidden]{display:none}
-#priceDock b{color:var(--rose);font-variant-numeric:tabular-nums}
-.priceTrack{display:block;height:6px;overflow:hidden;border-radius:8px;background:var(--line);margin:16px 0}
-#priceDock .priceTrack{grid-column:1/-1;margin:0;height:4px}
-.priceTrack i{display:block;height:100%;transform-origin:left;transform:scaleX(0);background:var(--rose);transition:transform .38s linear}
 dialog[open]{animation:dockIn .18s ease-out}
 dialog::backdrop{backdrop-filter:blur(4px)}
 @keyframes dockIn{from{transform:translateY(9px);opacity:0}to{transform:translateY(0);opacity:1}}
-@media(prefers-reduced-motion:reduce){#priceDock,#priceInit[open]{animation:none}.priceTrack i{transition:none}}
 #roundList td:first-child{width:132px;font-weight:600}
 #roundList td:last-child{width:72px;color:var(--muted);font-size:12px;white-space:nowrap}
 #roundList .roundTags{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr));gap:8px}
@@ -172,7 +162,7 @@ dialog::backdrop{backdrop-filter:blur(4px)}
 :is(input:not([type=checkbox]),select):focus,main #search:focus{
  outline:none;border-color:var(--rose);box-shadow:0 0 0 3px var(--focusRing)
 }
-:where(input,select,table,.cycle,.stat,.roundSummary,.stockTile,#priceDock,.medal,.wmCard,.wmOffer,#wmPeers),.stat b,.cycle b,td strong{font-variant-numeric:tabular-nums}
+:where(input,select,table,.cycle,.stat,.roundSummary,.stockTile,.medal,.wmCard,.wmOffer,#wmPeers),.stat b,.cycle b,td strong{font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
  button.pink:active:enabled{transform:none}

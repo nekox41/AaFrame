@@ -17,6 +17,29 @@ const MarketCache=(()=>{
   legacy_lowest_sell:'旧实时最低卖价'
  }
 
+ // Only these fields and symbolic codes can reach the diagnostics UI and on-disk history.
+ const sourceKeys=['ducats','relicsRun','wfinfo']
+ const reasons=new Set(['ok','not_published','timeout','network_error','http_error','rate_limited','bandwidth_limited','server_error','not_found','invalid_content','invalid_structure','no_items','abnormally_small','older_date','response_limit','request_failed','unknown'])
+ const timestamp=v=>Number.isSafeInteger(v)&&v>=0&&v<8640000000000000?v:0
+ const isoDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:''
+ const http=v=>Number.isInteger(v)&&v>=100&&v<=599?v:0
+ function legacyDetail(value){
+  const code=typeof value==='string'&&/^HTTP ([1-5]\d\d)$/.exec(value)
+  return code?{code:'http_error',http:+code[1]}:{code:'unknown',http:0}
+ }
+ function cleanEvent(x){
+  if(!x||!sourceKeys.includes(x.source)||!reasons.has(x.code)||!timestamp(x.at))return null
+  return {source:x.source,at:x.at,date:isoDate(x.date),code:x.code,http:http(x.http)}
+ }
+ function responseCode(r){
+  const n=http(r?.status)
+  if(n===429)return 'rate_limited'
+  if(n===509)return 'bandwidth_limited'
+  if(n===404)return 'not_found'
+  if(n>=500)return 'server_error'
+  if(n>=400)return 'http_error'
+  return ['timeout','network_error','invalid_content'].includes(r?.kind)?r.kind:'request_failed'
+ }
  function create({wmItems={},rewardCatalog={},policy=MarketPolicy,history=MarketHistory,nowFn=Date.now}={}){
   const idx=history.indexCatalog(wmItems)
   const slugByRewardName=new Map()
@@ -41,6 +64,7 @@ const MarketCache=(()=>{
    ducats:{observedAt:0,fetchedAt:0,lastAttemptAt:0,retryAfter:0,itemCount:0,status:'idle',error:''},
    wfinfo:{fetchedAt:0,lastAttemptAt:0,itemCount:0,status:'idle',error:''}
   }
+  let journal=[]
   let volatileSet=new Set()
   let heatMap=new Map()
   let inflightRefresh=null
@@ -146,12 +170,21 @@ const MarketCache=(()=>{
 
   function loadSnapshot({metadata:savedMeta,estimates:savedEst}={}){
    if(savedMeta&&typeof savedMeta==='object'){
-    metadata={
-     version:1,
-     relicsRun:{...metadata.relicsRun,...(savedMeta.relicsRun||{})},
-     ducats:{...metadata.ducats,...(savedMeta.ducats||{})},
-     wfinfo:{...metadata.wfinfo,...(savedMeta.wfinfo||{})}
+    for(const key of sourceKeys){
+     const v=savedMeta[key]
+     if(!v||typeof v!=='object')continue
+     const m=metadata[key]
+     for(const k of ['observedAt','fetchedAt','lastAttemptAt','retryAfter','itemCount','variantCount'])if(Object.hasOwn(v,k))m[k]=timestamp(v[k])
+     for(const k of ['observedDate','checkedUnpublishedDate'])if(Object.hasOwn(v,k))m[k]=isoDate(v[k])
+     if(Object.hasOwn(v,'status'))m.status=['idle','ok','error','unpublished','cached'].includes(v.status)?v.status:'idle'
+     if(m.status==='error'){
+      const legacy=legacyDetail(v.error)
+      m.code=reasons.has(v.code)?v.code:legacy.code
+      m.http=http(v.http)||legacy.http
+     }else{m.code=reasons.has(v.code)?v.code:'';m.http=http(v.http)}
+     m.error='' // Prior versions wrote arbitrary exception messages. Do not propagate them.
     }
+    if(Array.isArray(savedMeta.journal))journal=savedMeta.journal.slice(-36).map(cleanEvent).filter(Boolean)
    }
    if(savedEst?.items&&typeof savedEst.items==='object'){
     for(const [vkey,rec] of Object.entries(savedEst.items)){
@@ -166,7 +199,11 @@ const MarketCache=(()=>{
    for(const [vkey,rec] of estimates.entries()){
     if(rec?.estimate?.price>0)items[vkey]=rec
    }
-   return {metadata,estimates:{version:1,items}}
+   return {metadata:exportMetadata(),estimates:{version:1,items}}
+  }
+
+  function exportMetadata(){
+   return {version:1,...Object.fromEntries(sourceKeys.map(k=>[k,{...metadata[k]}])),journal:journal.map(e=>({...e}))}
   }
 
   function migrateLegacyRewardPrices(legacy){
@@ -201,8 +238,8 @@ const MarketCache=(()=>{
    return migrated
   }
 
-  function applyRelicsRun(parsed,{force=false}={}){
-   const check=history.validateSnapshot(parsed,force?null:metadata.relicsRun)
+  function applyRelicsRun(parsed){
+   const check=history.validateSnapshot(parsed,metadata.relicsRun)
    if(!check.ok)return {applied:false,reason:check.reason}
    const now=nowFn()
    let updated=0
@@ -342,94 +379,69 @@ const MarketCache=(()=>{
     let changed=false
     const errors=[]
 
+    let attempted=false
+    function record(key,date,code,status){
+     attempted=true
+     const at=nowFn(),h=http(status)
+     metadata[key].lastAttemptAt=at
+     const entry=cleanEvent({source:key,date,at,code,http:h})
+     if(entry){journal.push(entry);if(journal.length>36)journal.shift()}
+    }
+    async function attempt(key,source,date,apply){
+     let r,code
+     try{r=await fetcher({source,...(date?{date}:{})})}
+     catch(e){code=['响应超出大小限制','响应不是有效 UTF-8','读取响应失败'].includes(e)?'response_limit':'request_failed'}
+     if(!code){
+      if(!r?.ok)code=responseCode(r)
+      else if(!r.body)code='no_items'
+      else try{
+       const applied=apply(r.body,r.fetchedAt||now)
+       code=applied.applied?'ok':reasons.has(applied.reason)?applied.reason:'no_items'
+       if(code==='ok')changed=true
+      }catch{code='invalid_structure'}
+     }
+     if(key==='relicsRun'&&code==='not_found')code='not_published'
+     const status=http(r?.status)
+     record(key,date,code,status)
+     return {code,status,wait:Math.max(0,Number(r?.retryAfterSec)||0)*1000}
+    }
+    function outcome(key,r,delay=0){
+     const m=metadata[key]
+     m.status=r.code==='ok'?'ok':'error';m.code=r.code;m.http=r.status;m.error=''
+     m.retryAfter=delay?now+Math.max(delay,r.wait||0):0
+     if(m.status==='error')errors.push(key)
+    }
     if(shouldFetchDucats(now,force)){
      onStage?.('正在更新 Prime 统计')
-     metadata.ducats.lastAttemptAt=now
-     try{
-      const res=await fetcher({source:'ducats'})
-      if(res?.ok&&res.body){
-       const parsed=history.parseDucats(res.body,{wmItems,fetchedAt:res.fetchedAt||now})
-       if(applyDucats(parsed).applied)changed=true
-      }else{
-       const waitSec=res?.retryAfterSec||0
-       metadata.ducats.status='error'
-       metadata.ducats.error=res?.error||'Ducats 请求失败'
-       metadata.ducats.retryAfter=now+Math.max(waitSec*1000,res?.status===429?60000:15*60000)
-       errors.push('ducats')
-       // WFInfo fallback only if Ducats failed and we have no usable Ducats cache.
-       if(!metadata.ducats.itemCount){
-        try{
-         const wf=await fetcher({source:'wfinfo'})
-         if(wf?.ok&&wf.body){
-          const parsedWf=history.parseWfinfo(wf.body,{wmItems,fetchedAt:wf.fetchedAt||now})
-          if(applyWfinfo(parsedWf).applied)changed=true
-         }
-        }catch{}
-       }
-      }
-     }catch(e){
-      metadata.ducats.status='error'
-      metadata.ducats.error=String(e?.message||e||'Ducats 解析失败')
-      metadata.ducats.retryAfter=now+15*60000
-      errors.push('ducats')
+     const r=await attempt('ducats','ducats','',(body,fetchedAt)=>applyDucats(history.parseDucats(body,{wmItems,fetchedAt})))
+     outcome('ducats',r,r.code==='ok'?0:r.status===429?60000:15*60000)
+     if(r.code!=='ok'&&!metadata.ducats.itemCount){
+      onStage?.('正在检查备用估值')
+      const w=await attempt('wfinfo','wfinfo','',(body,fetchedAt)=>applyWfinfo(history.parseWfinfo(body,{wmItems,fetchedAt})))
+      outcome('wfinfo',w)
      }
     }
-
     if(shouldFetchRelics(now,force)){
      onStage?.('正在下载每日行情')
-     const today=history.utcDateString(now)
-     const dates=history.candidateDates(now,3)
-     metadata.relicsRun.lastAttemptAt=now
-     let gotArchive=false,sawToday404=false,lastErr=''
-     for(const date of dates){
-      if(!force&&date===metadata.relicsRun.observedDate&&metadata.relicsRun.itemCount>0){
-       gotArchive=true
-       break
-      }
-      try{
-       const res=await fetcher({source:'relics_run',date})
-       if(res?.ok&&res.body){
-        const parsed=history.parseRelicsRun(res.body,{wmItems,date,fetchedAt:res.fetchedAt||now})
-        const applied=applyRelicsRun(parsed,{force})
-        if(applied.applied){
-         changed=true
-         gotArchive=true
-         if(date!==today){
-          metadata.relicsRun.checkedUnpublishedDate=today
-          metadata.relicsRun.retryAfter=now+policy.RELICS_RETRY_DELAY
-         }
-         break
-        }else{
-         lastErr='快照校验未通过（'+applied.reason+'）'
-        }
-       }else if(res?.status===404){
-        if(date===today)sawToday404=true
-        continue
-       }else{
-        lastErr=res?.error||'每日行情下载失败'
-        break
-       }
-      }catch(e){
-       lastErr=String(e?.message||e||'每日行情解析失败')
-       break
-      }
+     const today=history.utcDateString(now),m=metadata.relicsRun
+     let sawToday404=false,accepted=false,lastFailure=null
+     for(const date of history.candidateDates(now,3)){
+      if(!force&&date===m.observedDate&&m.itemCount>0){accepted=true;break}
+      const r=await attempt('relicsRun','relics_run',date,(body,fetchedAt)=>applyRelicsRun(history.parseRelicsRun(body,{wmItems,date,fetchedAt})))
+      if(r.code==='ok'){accepted=true;break}
+      if(r.code==='not_published'){if(date===today)sawToday404=true;continue}
+      lastFailure=r
+      if(!['no_items','abnormally_small','older_date'].includes(r.code))break
      }
-     if(!gotArchive){
-      if(sawToday404&&!lastErr){
-       metadata.relicsRun.checkedUnpublishedDate=today
-       metadata.relicsRun.retryAfter=now+policy.RELICS_RETRY_DELAY
-       metadata.relicsRun.status=metadata.relicsRun.itemCount>0?'ok':'idle'
-       metadata.relicsRun.error=''
-      }else{
-       metadata.relicsRun.status='error'
-       metadata.relicsRun.error=lastErr||'每日行情暂不可用'
-       metadata.relicsRun.retryAfter=now+30*60000
-       errors.push('relics_run')
-      }
-     }
+     const current=metadata.relicsRun
+     if(lastFailure){outcome('relicsRun',lastFailure,30*60000)}
+     else if(sawToday404){
+      current.checkedUnpublishedDate=today;current.retryAfter=now+policy.RELICS_RETRY_DELAY
+      current.status=accepted||current.itemCount?'cached':'unpublished';current.code='not_published';current.http=404;current.error=''
+     }else if(!accepted){outcome('relicsRun',lastFailure||{code:'request_failed',status:0},30*60000)}
+     else{current.status='ok';current.code='ok';current.http=200;current.error=''}
     }
-
-    return {changed,errors,itemCount:uniqueItemCount(),status:getMarketStatus()}
+    return {changed,attempted,errors,itemCount:uniqueItemCount(),status:getMarketStatus()}
    })().finally(()=>{inflightRefresh=null})
    return inflightRefresh
   }
@@ -453,9 +465,8 @@ const MarketCache=(()=>{
     observedDate:r.observedDate||'',
     lastFetchedAt:lastFetched,
     hasError,
-    relicsRun:{status:r.status,observedDate:r.observedDate,fetchedAt:r.fetchedAt,itemCount:r.itemCount,error:r.error},
-    ducats:{status:d.status,observedAt:d.observedAt,fetchedAt:d.fetchedAt,itemCount:d.itemCount,error:d.error},
-    wfinfo:{status:metadata.wfinfo.status,fetchedAt:metadata.wfinfo.fetchedAt,itemCount:metadata.wfinfo.itemCount},
+    ...Object.fromEntries(sourceKeys.map(k=>[k,{...metadata[k]}])),
+    journal:journal.map(e=>({...e})),
     activityCount:activity.size
    }
   }
@@ -471,6 +482,7 @@ const MarketCache=(()=>{
    updatePersonalHeat,
    loadSnapshot,
    exportSnapshot,
+   exportMetadata,
    migrateLegacyRewardPrices,
    applyRelicsRun,
    applyDucats,

@@ -51,7 +51,7 @@ async function scan(path,kind,trigger=null){
   if(trigger&&typeof applyPick==='function'){
    window.__TAURI__.core.invoke('selection',{id:trigger,count:relicRewards.length})
     .then(index=>{if($('auto').checked)applyPick(index)})
-    .catch(()=>{$('info').textContent='未能推测选取项，请在明细中确认。'})
+    .catch(()=>roundState('待确认','未能推测选取项，请在明细中确认。'))
   }
  }catch{roundState("识别成功","记录保存失败");rewardStatus("history_failed")}
  api.onRelicOpenRequest.fire()
