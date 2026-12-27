@@ -53,7 +53,6 @@ function dashboard(){
  <div><article id="circuit"><div class="bar"><h2>本周回廊</h2><em id="weekly"></em></div><div id="choices"></div></article>
  <article class="todo" id="todo"></article></div></div>
  `
- fissures.mount()
  mountTasks()
  $('sync').onclick=refreshWorld
  document.querySelectorAll('.cycle').forEach(b=>b.onclick=()=>{
@@ -80,7 +79,6 @@ function renderWorld(){
   el.style.setProperty('--remaining',phase?Math.min(100,phase[2]/phase[3]*100)+'%':'0%')
   el.setAttribute('aria-pressed',world.section===0&&i<3&&i===world.tab)
  })
- fissures.render(now)
  updateTasks(now)
  renderActivities(groups,cycles,now)
  $('weekly').textContent=week?duration(stamp(week.Expiry)-now)+' 后重置':''

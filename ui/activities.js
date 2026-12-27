@@ -217,7 +217,7 @@ function renderActivities(groups,cycles,now){
  const buttons=(names,current,prop)=>(prop==='tab'?tabOrder:names.map((_,i)=>i)).map(i=>`<button data-switch="${prop}" data-index="${i}" aria-pressed="${i===current}">${names[i]}</button>`).join('')
  if(!menu.dataset.ready){
   menu.dataset.ready='1'
-  menu.innerHTML=buttons(['赏金任务','每周科研','阿耶赏金',...fissures.groups],section,'section')
+  menu.innerHTML=buttons(['赏金任务','每周科研','阿耶赏金','虚空裂缝'],section,'section')
   sub.innerHTML='<div class="tabs">'+buttons(tabNames,tab,'tab')+'</div><div id="fissureFilters" class="fissureFilters" hidden></div><div id="expiry" class="source"></div>'
   fissures.mount()
   const modal=$('activityDialog')
@@ -257,7 +257,7 @@ function renderActivities(groups,cycles,now){
    renderWorld()
   }
  }
- const isFissure=section>=3
+ const isFissure=section===3
  const entry=isFissure?null:section===1?studies.find(Boolean):groups[section===2?0:tab]
  const rotation=[section,tab,entry?.Seed,stamp(entry?.Expiry),section===0&&tab<2?cycles[0]?.[0]:'',section===1?studies.map(c=>stamp(c?.Expiry)).join():''].join('/')
  if(world.detail?.rotation!==rotation)world.detail=null
@@ -277,7 +277,7 @@ function renderActivities(groups,cycles,now){
  $('bounties').querySelectorAll('[data-switch]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.index===world[b.dataset.switch]))
  if(isFissure){
   jobs.dataset.key=key
-  fissures.render(now,section-3)
+  fissures.render(now)
   return
  }
  if(jobs.dataset.key===key&&modal.open===!!detail)return
