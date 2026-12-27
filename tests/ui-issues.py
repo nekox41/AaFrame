@@ -97,12 +97,12 @@ with sync_playwright() as p:
     page.focus('#theme')
     search('规划')
     key('ArrowUp')
-    assert query.get_attribute('aria-activedescendant') == 'search-option-2'
+    assert query.get_attribute('aria-activedescendant') == 'search-option-1'
     key('ArrowDown')
     key('ArrowDown')
-    assert page.inner_text('#results [aria-selected=true]') == '遗物规划'
+    assert page.inner_text('#results [aria-selected=true]') == '铸造规划'
     key('Enter')
-    assert page.inner_text('#title') == '遗物规划'
+    assert page.inner_text('#title') == '铸造规划'
     assert page.evaluate("document.activeElement.id") == 'theme'
     search('规划')
     key('ArrowDown')
@@ -114,12 +114,14 @@ with sync_playwright() as p:
     assert query.get_attribute('aria-activedescendant') == 'search-option-0'
     key('Escape')
     assert page.is_hidden('#results') and page.evaluate("document.activeElement.id") == 'theme'
-    for old,new in [('紫卡管理','我的紫卡'),('配装与 MOD','MOD 与赋能库存')]:
-        for name in [old,new]:
-            search(name)
-            key('Enter')
-            assert page.inner_text('#title') == new
-            assert new in page.inner_text('#stockEmpty')
+    for gone in ['遗物规划','配装与 MOD','MOD 与赋能库存']:
+        search(gone)
+        assert not page.locator('#results [data-go]').count()
+        key('Escape')
+    for name in ['紫卡管理','我的紫卡']:
+        search(name)
+        key('Enter')
+        assert page.inner_text('#title') == '我的紫卡'
     search('测试资')
     page.click('[data-stock-result]')
     assert page.input_value('#stockQuery') == '测试资源'

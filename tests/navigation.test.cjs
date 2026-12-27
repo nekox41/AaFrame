@@ -15,7 +15,7 @@ test('snapshot controls navigation, planning flyout, profile and search', () => 
   if(!nodes.has(id))nodes.set(id,element())
   return nodes.get(id)
  }
- const buttons = [0,1,2,3,4,7,5,6,8,9,11].map(go=>({...element(),dataset:{go:String(go)}}))
+ const buttons = [0,1,2,3,4,7,6,8,11].map(go=>({...element(),dataset:{go:String(go)}}))
  const groups = [1,7,11].map(i=>({...element(),nextElementSibling:buttons.find(b=>+b.dataset.go===i)}))
  buttons.forEach((b,i)=>b.nextElementSibling=groups.find(g=>g.nextElementSibling===buttons[i+1])||buttons[i+1])
  const document = {
@@ -29,6 +29,9 @@ test('snapshot controls navigation, planning flyout, profile and search', () => 
   dashboard(){},setInterval(){},clearTimeout(){},rewardStatus(){},setGuideSnapshot(){}})
  const run=code=>vm.runInContext(code,ctx)
  for(const file of ['inventory.js','desk.js'])run(fs.readFileSync(path.join(root,'ui',file),'utf8'))
+ assert.doesNotMatch($('nav').innerHTML,/data-go="(?:5|9)"/)
+ run('go(5);go(9)')
+ assert.equal(run('current'),0)
  assert.equal($('nav').innerHTML.match(/data-nav-group/g).length,3)
  const visible=()=>buttons.filter(b=>!b.hidden).map(b=>+b.dataset.go)
  assert.deepEqual(visible(),[0,1,7,6,11])

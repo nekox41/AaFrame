@@ -28,22 +28,17 @@ test('refinement requires owned relics and checks incremental trace costs',()=>{
  assert.match(refine('Lith',[relic])[0].detail,/光体未知/)
  assert.match(refine('Lith',[{...relic,name:'古纪 A1'},traces])[0].detail,/品质未知/)
 })
-test('manual and OCR recommendations stay locked until a usable snapshot arrives',async()=>{
+test('refinement OCR and recommendations stay locked until a usable snapshot arrives',async()=>{
  const vm=require('node:vm'),fs=require('node:fs')
  const nodes={},calls=[]
  const getElementById=id=>nodes[id]??={value:'',replaceChildren(){},append(){}}
  const ctx=vm.createContext({document:{getElementById,createElement:()=>({style:{}})},window:{__TAURI__:{event:{listen(){}},core:{invoke:async cmd=>calls.push(cmd)}}}})
  for(const file of ['relic-guide','app'])vm.runInContext(fs.readFileSync(path.join(root, 'ui', file+'.js'),'utf8'),ctx)
- await nodes.run.onclick()
- assert.ok(nodes.guideShow.disabled&&nodes.guideRefine.disabled&&nodes.run.disabled)
- await nodes.guideShow.onclick()
- await nodes.guideRefine.onclick()
- await ctx.scan('','refinement')
+ await assert.rejects(()=>ctx.guideRelics('Lith',true),/先同步/)
+ assert.equal(await ctx.scan('','refinement'),false)
  assert.deepEqual(calls,[])
- vm.runInContext("const stock={snapshot:{updated:1,items:[{name:'古纪 A1 完整',category:'relics',count:1}]}};setGuideSnapshot(stock.snapshot)",ctx)
- nodes.guideEra.value='Lith'
- assert.equal(nodes.run.disabled,false)
- await nodes.guideShow.onclick()
- await nodes.guideRefine.onclick()
+ ctx.setGuideSnapshot({items:[{name:'古纪 A1 完整',category:'relics',count:1}]})
+ await ctx.guideRelics('Lith',true)
+ await ctx.guideRelics('Lith',true,true)
  assert.deepEqual(calls,['overlay','overlay'])
 })
