@@ -7,7 +7,7 @@
       <p>
         <a href="https://github.com/nekox41/AaFrame"><img alt="Stars" src="https://img.shields.io/github/stars/nekox41/AaFrame?style=flat-square&color=e7a3c3"></a>
         <a href="https://github.com/nekox41/AaFrame/blob/master/LICENSE"><img alt="License" src="https://img.shields.io/github/license/nekox41/AaFrame?style=flat-square&color=91a9cf"></a><br>
-        <a href="https://github.com/nekox41/AaFrame"><img alt="v0.2.21" src="https://img.shields.io/badge/version-v0.2.21-c5a4dc?style=flat-square"></a>
+        <a href="https://github.com/nekox41/AaFrame"><img alt="v0.7.0" src="https://img.shields.io/badge/version-v0.7.0-c5a4dc?style=flat-square"></a>
         <a href="https://github.com/nekox41/AaFrame"><img alt="Rust + Tauri 2" src="https://img.shields.io/badge/Rust-Tauri%202-8fa9d7?style=flat-square"></a>
       </p>
       <p>
@@ -25,17 +25,19 @@
 
 AaFrame 是一款本地优先、基于 Rust + Tauri 2 的轻量 Warframe 桌面助手，目标是覆盖 AlecaFrame 的核心流程。
 
-打开虚空遗物后，助手从 `EE.log` 识别奖励事件，捕获游戏窗口并用 Warframe-PPOCR 读取奖励。置顶卡片使用本地行情缓存与杜卡德金币价值；公开行情在后台批量更新，不逐张查询实时挂单。日志解析与 OCR 均在本地完成。
+打开虚空遗物后，助手从 `EE.log` 识别奖励事件，捕获游戏窗口并用 Warframe-PPOCR 读取奖励。置顶卡片使用本地行情缓存与杜卡德金币价值；点击开核桃页的刷新图标可通过 WM Ducats 一次更新 Prime 部件参考价。历史记录保留识别时的价格。日志解析与 OCR 均在本地完成。
 
 在侧栏 **设置** 中选择浮层推荐偏好、切换自动记录、调整主题与紧凑布局、进入事件订阅。开核桃页面保留本轮结果、待确认操作及明细筛选。
 
-**设置 → 公开市场行情** 按来源展示最近尝试、成功时间和重试状态；“最近请求与日志”仅保留最近 36 次公开行情请求的状态，不记录完整 URL、响应内容或账号。WM Ducats 和 Relics.run 更新相互独立：当天归档 404 可正常回退到较早日档；限流、连接失败、响应格式/校验错误分别显示，缓存条目数不代表全部为当前价格。公开统计和必要时的备用估值不是实时卖单。
+**设置 → 公开市场行情** 显示本地缓存、排队数量和各来源状态。首次初始化从 Relics.run 获取 UTC 昨日统计，失败后稍候重试。已有有效归档的用户沿用本地缓存。之后只为正在查看且价格缺失或过期的物品查询 WM 成交统计。库存 Prime 部件、遗物详情和精通规划的“用白金补齐”支持手动刷新当前可见物品。设置页也可手动更新 Prime 部件。
+
+参考价优先取最近 24 小时分时成交中位价的成交量加权中位数。成交不足 5 件时扩大到 48 小时，再尝试 7 天日统计。查询失败时保留旧价。最近 36 次请求只记录来源、时间和状态，不记录完整 URL、响应内容或账号。
 
 Windows 桌面事件日志在 `%LOCALAPPDATA%\AaWarframe\app.log`（轮换至 `app.previous.log`），主要记录奖励、识别和浮层等事件；行情诊断另外保存在 `%LOCALAPPDATA%\AaWarframe\market\metadata-v1.json`。旧版本没有完整逐次行情历史，仅凭“网络异常”不能定位故障源。
 
 ## 当前开发进度
 
-**v0.2.21**
+**v0.7.0**
 
 | 模块 | 状态 | 功能 |
 | --- | --- | --- |
@@ -45,7 +47,7 @@ Windows 桌面事件日志在 `%LOCALAPPDATA%\AaWarframe\app.log`（轮换至 `a
 | Warframe.market | 可用 | 实时行情、订单簿、成交统计、账号登录和订单管理 |
 | 世界状态 | 可用 | 世界轮换、赏金活动和仲裁排期 |
 | 装备与成长 | 可用 | 个人资料、精通段位进度、铸造规划和材料缺口 |
-| 紫卡与配装 | 规划与开发中 | 紫卡管理与监控、配装与模组规划 |
+| 紫卡 | 可用 | 同步逐卡明细、词条评级、市场搜索与监听。旧快照无明细时需重新同步 |
 | 协作与交易 | 规划与开发中 | 组队协同、深度交易与库存差异统计 |
 
 ## 开发目标与路线

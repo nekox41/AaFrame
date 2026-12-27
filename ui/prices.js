@@ -35,7 +35,12 @@ const wmMarket=(()=>{
   recordActivity:summary=>store.recordActivity(summary),
   updatePersonalHeat:rounds=>store.updatePersonalHeat(rounds),
   getMarketStatus:()=>store.getMarketStatus(),
-  getDiagnostics:()=>({...store.getMarketStatus(),stageText,diskState}),
+  getDiagnostics:()=>({...store.getMarketStatus(),stageText,diskState,queue:queue?.state()}),
+  rewards:names=>queue?.rewards(names),
+  recordHistory:(id,result)=>{
+   const target=store.target(id)
+   if(target&&result?.history)acceptUpdate(store.applyStatistics(target,result))
+  },
   refresh:(opts={})=>runRefresh(opts)
  }
 
@@ -79,37 +84,69 @@ const wmMarket=(()=>{
   }catch{diskState='save_failed'}
  }
 
- let refreshPromise=null
- async function runRefresh({force=false}={}){
-  if(refreshPromise)return refreshPromise
-  refreshPromise=(async()=>{
-   paint(force?'正在刷新行情':'正在更新行情')
-   try{
-    const result=await store.refresh({
-     fetcher:invokeFetch,
-     force,
-     onStage:stage=>paint(stage)
-    })
-    syncCompatMaps()
-    if(result.attempted)await persistToDisk(result.changed)
-    if(result.changed){
-     window.refreshRewards?.()
-     window.refreshStockPrices?.()
-     if($('mrRows')&&typeof renderMastery==='function'&&typeof stock!=='undefined'&&stock.snapshot)renderMastery(stock.snapshot)
-    }
-    paint('')
-    return result
-   }catch{
-    paint('')
-    return {changed:false,errors:['refresh_failed'],status:store.getMarketStatus()}
-   }
-  })().finally(()=>{refreshPromise=null})
-  return refreshPromise
+ let queue,saveTimer,retryTimer,refreshPromise
+ let writes=Promise.resolve()
+ function save(){
+  clearTimeout(saveTimer)
+  saveTimer=null
+  writes=writes.then(()=>persistToDisk()).then(()=>window.AaSettings?.paint())
+  return writes
  }
-
- // Kept for API compatibility only. Never queries wm_price or live order books.
- async function live(){
-  return false
+ function repaint(){
+  syncCompatMaps()
+  window.refreshRewards?.()
+  window.refreshStockPrices?.()
+  window.refreshMasteryPrices?.()
+ }
+ // Page renderers replace their DOM. Keep the visible rows stable during
+ // a forced batch so an intermediate layout cannot drop the remaining keys.
+ let pendingPaint=false
+ function display({active,pending,failed,blocked,count,manualCount}){
+  if(pendingPaint&&!active&&!manualCount){
+   pendingPaint=false
+   repaint()
+  }
+  const modal=document.querySelector('dialog:modal')
+  for(const btn of document.querySelectorAll('[data-refresh-quotes]')){
+   const scope=btn.closest('article,dialog')||$('page')
+   btn.hidden=!count||!!(modal&&!modal.contains(btn))||!scope.querySelector('[data-quote]')
+   const busy=!!active||pending.length>0
+   btn.disabled=busy
+   btn.textContent=busy?(blocked>Date.now()+1000?'限流等待':'更新中 · '+(pending.length+Number(!!active))):failed.length?'重试 · '+failed.length:'刷新行情'
+   btn.title='仅刷新当前可见物品的市场参考价'
+  }
+  window.AaSettings?.paint()
+ }
+ function acceptUpdate({changed},force=false){
+  if(changed&&force)pendingPaint=true
+  else if(changed)repaint()
+  if(!saveTimer)saveTimer=setTimeout(save,3000)
+ }
+ function startQueue(){
+  if(typeof IntersectionObserver==='undefined'||!window.__TAURI__?.core?.invoke)return
+  queue=MarketQueue.create({store,
+   read:(slug,force)=>window.__TAURI__.core.invoke('wm_account',{action:'history',slug,force}),
+   onState:display,
+   onChange:acceptUpdate})
+  MarketQueue.observe(queue)
+  window.addEventListener('pagehide',()=>{if(saveTimer)save()})
+ }
+ function runRefresh({force=false,ducats=false}={}){
+  if(refreshPromise)return refreshPromise
+  if(!ducats&&!store.shouldFetchRelics(Date.now(),force))return
+  clearTimeout(retryTimer)
+  paint(ducats?'正在更新 Prime 部件':'正在初始化昨日行情')
+  refreshPromise=store.refresh({fetcher:invokeFetch,force,ducats}).then(async result=>{
+   if(result.changed)repaint()
+   await save()
+   return result
+  }).finally(()=>{
+   refreshPromise=null
+   paint('')
+   const retry=store.getMarketStatus().relicsRun.retryAfter
+   if(retry&&store.shouldFetchRelics(Date.now(),true))retryTimer=setTimeout(()=>runRefresh(),Math.max(50,retry-Date.now()+50))
+  })
+  return refreshPromise
  }
 
  async function init(){
@@ -136,24 +173,39 @@ const wmMarket=(()=>{
    }
   }catch{}
 
-  syncCompatMaps()
-  window.refreshRewards?.()
-  window.refreshStockPrices?.()
+  repaint()
   paint('')
-
-  // Background batch update (respects UTC day & 6h Ducats TTL).
-  if(store.shouldFetchDucats()||store.shouldFetchRelics()){
-   runRefresh({force:false})
+  if(!window.__TAURI__?.core?.invoke)return
+  if(store.shouldFetchRelics())await runRefresh()
+  else if(store.shouldFetchRelics(Date.now(),true)){
+   const retry=store.getMarketStatus().relicsRun.retryAfter
+   retryTimer=setTimeout(()=>runRefresh(),Math.max(0,retry-Date.now()+50))
   }
-
-  // Periodic lightweight check for cross-day rollover (no per-item timers).
-  window.setInterval?.(()=>{
-   if(store.shouldFetchDucats()||store.shouldFetchRelics()){
-    runRefresh({force:false})
+  startQueue()
+  const buttons=[$('refreshParts'),$('settingsParts')].filter(Boolean)
+  function enable(){
+   const delay=store.getMarketStatus().ducats.retryAfter-Date.now()
+   if(delay>0){setTimeout(enable,delay+50);return}
+   for(const b of buttons)b.disabled=false
+  }
+  for(const button of buttons)button.onclick=async()=>{
+   for(const b of buttons){b.disabled=true;b.setAttribute('aria-busy','true')}
+   try{
+    if(refreshPromise)await refreshPromise
+    const result=await runRefresh({ducats:true})
+    const ok=result?.changed
+    for(const b of buttons){
+     b.title=ok?'部件行情已更新':'更新失败，已保留缓存'
+     b.dataset.result=ok?'ok':'error'
+    }
+   }finally{
+    for(const b of buttons)b.removeAttribute('aria-busy')
+    enable()
    }
-  },15*60000)
+  }
+  enable()
  }
 
- return {init,live,refresh:runRefresh,store}
+ return {init,refresh:runRefresh,store}
 })()
 wmMarket.init()

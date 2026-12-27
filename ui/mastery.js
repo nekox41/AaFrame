@@ -80,7 +80,7 @@ function renderMastery(doc){
  <div class="mrTrack"><i id="mrPreview"></i><i id="mrSaved"></i><i style="width:${xp==null?0:pct(xp)}%"></i></div>
  <div class="mrLine"><span id="mrPlan"></span><span id="mrHint"></span></div></article>
  <article class="mrTiles">${tiles.map(([s,n,m])=>`<div>${s}<strong>${n==null?'—':Math.floor(n/m*100)+'%'}</strong><small>${total(n,m)}</small></div>`).join('')}</article>
- <article><div class="mrLine"><h2>精通规划</h2><span id="mrCount"></span>
+ <article><div class="mrLine"><h2>精通规划</h2><span id="mrCount"></span><button type="button" data-refresh-quotes hidden>刷新行情</button>
  <select id="mrMode" aria-label="推荐方式">${options(['简单优先','从遗物获取','用白金补齐','剩余经验优先'])}</select></div>
  <div id="mrFamilies">${[['战甲'],['主要武器','次要武器','近战','重武器','Archwing 近战','组合枪'],['守护','宠物','守护武器'],['Archwing','殁世机甲','K 式悬浮板']].map((family,i)=>{
    const entries=rows.filter(x=>family.includes(x.group))
@@ -105,8 +105,8 @@ function renderMastery(doc){
   const ease=x=>x.has?0:x.ready?1:x.missing.length?1+sum(x.missing,m=>m.need):100
   const list=rows.filter(x=>(!group.selectedIndex||x.group===group.value)&&key(x.zh+x.name).includes(q)&&
    [x.left!==0,true,x.has,x.left===0,!x.has,favorites.has(x.id),x.left==null][status]&&
-   (mode!==1||x.prob>0)&&(mode!==2||x.cost!=null))
-  list.sort((a,b)=>[ease(a)-ease(b),b.prob-a.prob,a.cost-b.cost,0][mode]||(b.left??-1)-(a.left??-1)||a.mr-b.mr||a.zh.localeCompare(b.zh,'zh'))
+   (mode!==1||x.prob>0)&&(mode!==2||x.missing.some(m=>rewardCatalog[m.part]?.slug)))
+  list.sort((a,b)=>[ease(a)-ease(b),b.prob-a.prob,(a.cost??Infinity)-(b.cost??Infinity),0][mode]||(b.left??-1)-(a.left??-1)||a.mr-b.mr||a.zh.localeCompare(b.zh,'zh'))
   $('mrCount').textContent=list.length+' 件'
   const grid=$('mrRows')
   const size=stockGrid.capacity(grid.clientWidth,Math.max(180,innerHeight-grid.getBoundingClientRect().top-scrollY-42)).size
@@ -119,12 +119,12 @@ function renderMastery(doc){
    const art=['frames','weapons','companions','misc'].map(c=>stockData[c+'|'+x.name]).find(Boolean)
    const star=favorites.has(x.id)
    const info=x.has?'已持有':x.ready?'部件齐全':x.missing.length?'缺 '+sum(x.missing,m=>m.need)+' 件':'未持有'
-   const parts=x.missing.map(m=>{const p=window.marketQuotes?.getEstimate?.(m.part)??window.rewardPrices?.[m.part];return `<span>${safe(rewardCatalog[m.part]?.zh||m.part)} × ${m.need}${mode===2?' · '+(p!=null?p+' 白金':'暂无行情'):mode===1?' · '+m.relics.map(r=>safe(r.name)+' × '+r.n).join('、'):''}</span>`}).join('')
+   const parts=x.missing.map(m=>{const quote=window.marketQuotes?.getEstimateInfo?.(m.part),p=quote?.price??window.rewardPrices?.[m.part];return `<span ${mode===2?'data-quote="'+safe(m.part)+'"':''}>${safe(rewardCatalog[m.part]?.zh||m.part)} × ${m.need}${mode===2?' · '+(p!=null?p+' 白金':quote?.referencePrice?'旧价参考 '+quote.referencePrice+' 白金':'暂无行情'):mode===1?' · '+m.relics.map(r=>safe(r.name)+' × '+r.n).join('、'):''}</span>`}).join('')
    return `<div class="mrItem" data-index="${x.i}"><button class="link" aria-label="收藏 ${safe(x.zh)}" aria-pressed="${star}">${star?'★':'☆'}</button>
 ${planner.image({img:art?.[3]})}
    <div><b>${safe(x.zh)}</b><small>${x.group} · MR ${x.mr} · ${info}</small></div>
    <div class="mrLevel"><progress max="${x.cap}" value="${x.level||0}"></progress>${x.level==null?'未知':x.level+' / '+x.cap}</div>
-   <div class="mrValue">${mode===1?'约 '+(x.prob*100).toFixed(1)+'%':mode===2?x.cost+' 白金':x.left==null?'—':'+'+fmt(x.left)+' XP'}<small>${mode===1?'补齐概率估算':mode===2?'补齐参考价':'剩余经验'}</small></div>
+   <div class="mrValue">${mode===1?'约 '+(x.prob*100).toFixed(1)+'%':mode===2?(x.cost==null?'暂无行情':x.cost+' 白金'):x.left==null?'—':'+'+fmt(x.left)+' XP'}<small>${mode===1?'补齐概率估算':mode===2?'补齐参考价':'剩余经验'}</small></div>
    ${parts?'<div class="mrParts">'+parts+'</div>':''}</div>`
   }).join('')||'<p>没有符合条件的装备</p>'
 
@@ -147,6 +147,14 @@ ${planner.image({img:art?.[3]})}
  $('mrPrev').onclick=()=>{page--;paint()}
  $('mrNext').onclick=()=>{page++;paint()}
  const grid=$('mrRows')
+ window.refreshMasteryPrices=()=>{
+  if(!grid.isConnected)return
+  for(const x of rows){
+   const cost=sum(x.missing,m=>m.need*(window.rewardPrices[m.part]||NaN))
+   x.cost=x.missing.length&&Number.isFinite(cost)?cost:null
+  }
+  if($('mrMode').selectedIndex===2)paint()
+ }
  function resize(){if(grid.isConnected)paint();else window.removeEventListener('resize',resize)}
  window.addEventListener('resize',resize)
  paint()

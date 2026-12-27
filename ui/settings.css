@@ -1,14 +1,41 @@
-#settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:14px;align-items:start}
-#settings article{margin:0;min-width:0}
-#settings h2{font-size:17px;margin:0 0 8px}
-#settings .marketDiagnostics{grid-column:1/-1}
-#settings .bar h2{margin:0 auto 0 0}
-#settings .settingRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
-#settings .settingRow:last-child{border:0}
-#settings button[aria-pressed=true]{color:var(--rose);border-color:var(--rose)}
-#settings :is(p,small,li){font-size:13px;color:var(--muted);overflow-wrap:anywhere}
-#marketSources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:8px;margin:16px 0}
-#marketSources section{padding:12px;border:1px solid var(--line);border-radius:12px}
-#marketSources small{display:block;margin-top:6px}
-#marketJournal{max-height:230px;overflow:auto;padding-left:20px}
-#settings summary{cursor:pointer}
+#settings{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;--good:#66d7b4;--bad:#ff929a;--warn:#ffbd70}
+[data-theme=light] #settings{--good:#097254;--bad:#b82e42;--warn:#a04a00}
+#settings article{margin:0;min-width:0;padding:16px 22px}
+#settings h2{font-size:16px;margin:0 auto 0 0}
+#settings article>h2{margin-bottom:6px}
+#settings .settingRow,#marketSources section,#priceTitle{display:flex;align-items:center;gap:12px;padding:9px 0;min-height:46px}
+#settings .settingRow,#priceTitle{justify-content:space-between}
+#settings .settingRow+.settingRow,#marketSources section{border-top:1px solid var(--line)}
+#settings .settingRow:last-child{padding-bottom:0}
+#settings label[for=rewardGoal]{padding:0}
+#settings [role=group]{display:flex;align-items:center;gap:4px;padding:3px;border-radius:12px;background:var(--control);border:1px solid var(--line)}
+#settings [data-palette]{min-width:90px;background:transparent;padding:5px 10px;border-color:transparent;gap:8px}
+#settings [data-palette][aria-pressed=true]{box-shadow:var(--shadowCard);background:var(--surface);color:var(--rose);border-color:var(--line)}
+#settings :is(#rewardGoal,#settingsNotify){padding:7px 12px;min-width:132px}
+#settings #auto{appearance:none;cursor:pointer;position:relative;flex:none;width:38px;height:22px;margin:0;padding:0;border-radius:16px;background:var(--border)}
+#settings #auto:checked{background:var(--rose)}
+#settings #auto:before{content:'';position:absolute;left:3px;top:2px;width:16px;height:16px;background:white;border-radius:50%;box-shadow:0 1px 3px #0003}
+#settings #auto:checked:before{left:17px;background:var(--onPrimary)}
+#priceTitle{color:var(--muted);font-size:13px}
+#cacheCount{font:600 17px 'Segoe UI',sans-serif;color:var(--text);padding:0 3px}
+#settings [data-state]{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}
+#settings [data-state]::before{display:grid;place-items:center;content:'–';border-radius:50%;width:17px;height:17px;font-weight:700;background:color-mix(in srgb,currentColor 12%,transparent)}
+#settings [data-state=warn]{color:var(--warn)}
+#settings [data-state=warn]::before{content:'!'}
+#settings [data-state=error],#marketDiskState{color:var(--bad)}
+#settings [data-state=error]::before{content:'×'}
+#settings [data-state=ok]{color:var(--good)}
+#settings [data-state=ok]::before{content:'✓'}
+#marketSources strong{font-size:13px;font-weight:500;margin-right:auto}
+#marketSources section:last-child{padding-bottom:0}
+#marketDiskState:empty{display:none}
+#marketLogDialog{width:min(590px,90vw)}
+#marketJournal{max-height:55vh;overflow:auto;padding:0;list-style:none;font-variant-numeric:tabular-nums}
+#marketJournal li{padding:9px 0;font-size:13px;color:var(--muted);border-top:1px solid var(--line)}
+#settings .marketDiagnostics .bar{gap:6px}
+:is(#marketLog,#settingsParts,#refreshParts,#priceOffline,#marketLogDialog button){display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;flex:none;border-radius:9px}
+#settings #priceOffline{font-size:17px;width:26px;height:26px}
+:is(#settingsParts,#refreshParts)[aria-busy=true] svg{animation:marketSpin 1s linear infinite}
+#refreshParts[data-result=error]{color:var(--danger,#ce6646)}
+@keyframes marketSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){:is(#settingsParts,#refreshParts)[aria-busy=true] svg{animation:none}}

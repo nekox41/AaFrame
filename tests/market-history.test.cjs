@@ -50,7 +50,7 @@ test('matches Relics.run by English alias when item_id missing and rejects HTML'
  assert.throws(()=>H.parseRelicsRun('<html>502 Bad Gateway</html>',{wmItems}))
 })
 
-test('parses Ducats API ignoring plat_worth and converts WFInfo strings safely',()=>{
+test('parses Ducats API ignoring plat_worth',()=>{
  const ducats=H.parseDucats({
   payload:{
    previous_hour:[{item:'id_ash',datetime:'2026-12-26T12:00:00Z',median:14,wa_price:14.5,volume:8,plat_worth:999,ducats:45}],
@@ -61,14 +61,6 @@ test('parses Ducats API ignoring plat_worth and converts WFInfo strings safely',
  assert.equal(ducats.items.get('id_ash').day.median,12)
  assert.equal(ducats.items.get('id_ash').hour.plat_worth,undefined)
 
- const wf=H.parseWfinfo([
-  {name:'Ash Prime Blueprint',yesterday_vol:'20',today_vol:'10',custom_avg:'11.6'},
-  {name:'Blind Rage',yesterday_vol:'1',today_vol:'0',custom_avg:'NaN'},
-  {name:'Unknown Item',custom_avg:'50'}
- ],{wmItems,fetchedAt:3000})
- assert.equal(wf.itemCount,1)
- assert.equal(wf.items.get('id_ash').price,11.6)
- assert.equal(wf.items.get('id_ash').volume,30)
 })
 
 test('selectEstimate follows priority order and falls back on low hourly volume',()=>{
@@ -88,6 +80,27 @@ test('selectEstimate follows priority order and falls back on low hourly volume'
  assert.equal(lowVol.basis,'day_median')
  assert.equal(lowVol.price,15)
 
+ const sellOnly=H.selectEstimate({relicsSell:{median:18,volume:10,observedAt:now}},{now})
+ assert.equal(sellOnly.basis,'sell_median')
+
+ const none=H.selectEstimate({},{now})
+ assert.equal(none,null)
+})
+
+test('closed statistics use volume-weighted median and isolate ranks, subtypes and time windows',()=>{
+ const now=Date.parse('2026-12-26T13:00:00Z')
+ const row=(median,volume,h,extra={})=>({median,volume,datetime:new Date(now-h*3600000).toISOString(),...extra})
+ const data={'48hours':[row(4,3,1),row(80,2,2),row(99,10,25),row(50,200,2,{mod_rank:1}),row(77,80,1,{subtype:'a'})],
+  '90days':[row(30,1,90),row(60,90,190)]}
+ const target={rank:0,subtype:''}
+ assert.equal(H.closedPrice(data,target,now).price,4)
+ assert.equal(H.closedPrice(data,{...target,rank:1},now).price,50)
+ data['48hours'].shift()
+ assert.equal(H.closedPrice(data,target,now).price,99)
+ data['48hours']=[]
+ assert.equal(H.closedPrice(data,target,now).price,30)
+ assert.equal(H.closedPrice({},target,now),null)
+ assert.equal(H.selectEstimate({relicsClosed:{median:12,volume:25,observedAt:now}},{now}).price,12)
  const sellOnly=H.selectEstimate({relicsSell:{median:18,volume:10,observedAt:now}},{now})
  assert.equal(sellOnly.basis,'sell_median')
 

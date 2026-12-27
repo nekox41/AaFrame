@@ -95,7 +95,6 @@ function go(i){
 $('auto').checked=localStorage.auto!=='false'
 $('auto').onchange=()=>{localStorage.auto=$('auto').checked;rewardStatus($('auto').checked?'enabled':'disabled')}
 rewardStatus($('auto').checked?'enabled':'disabled')
-document.body.classList.toggle('compact',localStorage.compact==='true')
 function show(key){
  const [i,j]=key.split('-').map(Number)
  if(locked(i))return openStock()
@@ -105,7 +104,7 @@ function show(key){
  $('detail').showModal()
 }
 const searchBox=$('search'),resultsBox=$('results')
-const aliases={1:'内存',8:'紫卡管理',15:'设置 偏好 日志 行情诊断 自动记录 紧凑 主题'}
+const aliases={1:'内存',8:'紫卡管理',15:'设置 偏好 日志 行情诊断 市场数据 奖励推荐 Overlay 自动记录 主题'}
 let options=[],cursor=0,returnFocus
 function highlight(index){
  cursor=index

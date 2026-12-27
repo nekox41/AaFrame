@@ -71,33 +71,34 @@ with sync_playwright() as p:
     page.keyboard.press('Escape')
     q.fill('')
     expect(total).to_have_text(full)
-    # Reopen with a due public batch, then switch refinement before the response.
-    # The second dialog shares the single request and alone receives its completion.
+    # Only visible items are requested. Force a full visible-set refresh after
+    # returning from another refinement, including a fresh cached item.
     page.evaluate("""()=>{
       const previous=window.__TAURI__.core.invoke
-      window.batchCalls=[]
+      window.historyCalls=[]
       window.__TAURI__.core.invoke=async(cmd,args)=>{
-       if(cmd!=='market_fetch_batch')return previous(cmd,args)
-       batchCalls.push(args.source)
-       if(args.source!=='ducats')return {ok:false,status:404}
-       return new Promise(resolve=>{window.finishDucats=()=>{
-        const item=Object.keys(wmItems).find(k=>wmItems[k][2]===rewardCatalog['Vasto Prime Receiver'].slug)
-        resolve({ok:true,body:JSON.stringify({payload:{previous_day:[{item,datetime:new Date().toISOString(),median:27,volume:30}]}})})
-       }})
+       if(cmd!=='wm_account'||args.action!=='history')return previous(cmd,args)
+       historyCalls.push(args)
+       return {history:{'48hours':[{datetime:new Date().toISOString(),median:27,volume:30}]}}
       }
-      wmMarket.store.loadSnapshot({metadata:{ducats:{retryAfter:0,fetchedAt:0,status:'idle'},relicsRun:{retryAfter:0,status:'idle'}}})
     }""")
     q.fill('Lith A1 Radiant')
     page.locator('[data-relic]').click()
-    expect(page.locator('#stockRelicStatus')).to_contain_text('正在检查')
     page.keyboard.press('Escape')
     q.fill('Lith A1 Intact')
     page.locator('[data-relic]').click()
-    expect(page.locator('#stockRelicStatus')).to_contain_text('正在检查')
-    page.evaluate('finishDucats()')
     dialog=page.get_by_role('dialog',name='古纪 A1 完整')
+    refresh=dialog.locator('[data-refresh-quotes]')
+    expect(refresh).to_be_visible()
+    expect(refresh).to_be_enabled(timeout=12000)
+    assert not page.evaluate("historyCalls.some(c=>c.slug==='akstiletto_prime_blueprint')")
+    page.evaluate("historyCalls.length=0")
+    refresh.click()
+    page.wait_for_function("historyCalls.length>0")
+    expect(refresh).to_be_enabled(timeout=12000)
     expect(dialog.get_by_role('row',name='Vasto Prime Receiver',exact=False)).to_contain_text('27 白金')
     expect(dialog.get_by_role('row',name='Akstiletto Prime Blueprint',exact=False)).to_contain_text('2%')
-    expect(page.locator('#stockRelicStatus')).to_have_text('')
-    assert page.evaluate("batchCalls.filter(x=>x==='ducats').length")==1
+    assert page.evaluate("historyCalls.filter(x=>x.slug==='akstiletto_prime_blueprint'&&x.force).length")==1
+    assert page.evaluate("historyCalls.length===new Set(historyCalls.map(x=>x.slug)).size && historyCalls.every(x=>x.force)")
+    assert page.evaluate("historyCalls.length")==dialog.locator('[data-quote]').count()
     browser.close()

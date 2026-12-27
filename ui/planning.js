@@ -93,7 +93,7 @@ const planner=(()=>{
    $('matNext').disabled=page===pages
    grid.innerHTML=list.slice((page-1)*size,page*size).map(x=>`<article class="stockTile" title="${safe(x.name)}">${image(x)}<b>${safe(x.label)}</b>
     <div>库存 <strong>${fmt(x.have)}</strong>${plan?' / '+fmt(x.need):''}</div>
-    <small class="${plan&&x.short?'needMore':''}">${plan?(x.short?(x.craft?'待制作 ':'还缺 ')+fmt(x.short):'库存足够'):'制作总需 '+fmt(x.total)}</small></article>`).join('')||'<p>'+(plan&&!targets.size?'从库存管理添加战甲或武器':'没有匹配的材料')+'</p>'
+    <small class="${plan&&x.short?'needMore':''}">${plan?(x.short?(x.craft?'待制作 ':'还缺 ')+fmt(x.short):'库存足够'):'制作总需 '+fmt(x.total)}</small></article>`).join('')||'<p class="planEmpty">'+(plan&&!targets.size?'选择装备，查看材料缺口':'无匹配材料')+'</p>'
   }
   $('matQuery').oninput=$('matFilter').onchange=()=>{page=1;paint()}
   $('matPrev').onclick=()=>{page--;paint()}

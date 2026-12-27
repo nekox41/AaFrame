@@ -20,6 +20,7 @@ window.__TAURI__={
    return {ok:true}
   }
   if(cmd==='market_fetch_batch'){
+   (window.batches??=[]).push(args.source)
    if(window.offline)return {ok:false,status:0,error:'offline'}
    if(!window.ready)return new Promise(resolve=>window.resumePrice=resolve)
    if(args.source==='ducats')return {ok:true,fetchedAt:Date.now(),body:JSON.stringify({payload:{previous_day:[{item:'54a73e65e779893a797fff50',datetime:new Date().toISOString(),median:8,volume:20}]}})}
@@ -85,36 +86,49 @@ with sync_playwright() as p:
     search('行情诊断')
     key('Enter')
     assert page.inner_text('#title')=='设置'
-    page.wait_for_function("document.getElementById('priceTitle').textContent.includes('均未更新')")
-    assert '请求未完成' in page.inner_text('#marketSources')
+    page.wait_for_function("document.getElementById('priceTitle').textContent.includes('更新异常')")
+    assert '请求未完成' in page.get_attribute('#marketSources [data-state=error]','title')
+    assert page.locator('#marketHealth[data-state=warn]').count()==1
+    assert page.locator('#settings details,#settings summary,#compactLayout').count()==0
+    assert page.evaluate("Array.from(document.querySelectorAll('#settings>article')).every((el,i,a)=>!i||el.getBoundingClientRect().top>=a[i-1].getBoundingClientRect().bottom)")
+    assert page.evaluate("new Set(Array.from(document.querySelectorAll('[data-palette]'),el=>el.getBoundingClientRect().y)).size===1")
     assert page.is_visible('#auto') and page.is_visible('#rewardGoal')
     page.select_option('#rewardGoal','ducats')
     page.uncheck('#auto')
-    page.check('#compactLayout')
+    page.evaluate('localStorage.compact="true"')
     page.evaluate('window.offline=false;window.ready=true')
-    page.click('#priceOffline')
+    assert page.evaluate('batches')==['relics_run']
+    assert page.locator('#refreshParts').text_content()==''
+    page.evaluate('go(6)')
+    page.click('#refreshParts')
+    page.wait_for_function("document.getElementById('refreshParts').dataset.result==='ok'")
+    page.evaluate('go(15)')
     page.wait_for_function("document.getElementById('priceTitle').textContent.includes('缓存 1 件') && !document.getElementById('priceOffline').disabled")
-    assert '归档尚未发布' in page.inner_text('#marketSources')
+    assert page.evaluate('batches')==['relics_run','ducats']
+    page.click('#priceOffline')
+    page.wait_for_function("document.querySelector('#marketSources [data-state=error]')?.title.includes('归档尚未发布')")
+    assert '归档尚未发布' in page.get_attribute('#marketSources [data-state=error]','title')
     page.evaluate('go(6)')
     check_filters()
     page.reload()
     page.locator('#nav [data-go="15"]').click()
     assert not page.is_checked('#auto') and page.input_value('#rewardGoal')=='ducats'
-    assert page.is_checked('#compactLayout')
+    assert not page.evaluate("document.body.classList.contains('compact')")
     page.wait_for_function("document.getElementById('priceTitle').textContent.includes('缓存 1 件')")
-    page.locator('#settings summary').click()
+    page.click('#marketLog')
     assert 'HTTP 404' in page.inner_text('#marketJournal')
+    key('Escape')
     # Metadata-only save must not drop the last good estimates on an all-error attempt.
     page.evaluate('window.offline=true')
-    page.click('#priceOffline')
-    page.wait_for_function("document.getElementById('priceTitle').textContent.includes('均未更新')")
+    page.click('#settingsParts')
+    page.wait_for_function("document.getElementById('settingsParts').dataset.result==='error'")
+    assert page.evaluate('batches')==['ducats']
     assert '缓存 1 件' in page.inner_text('#priceTitle')
     page.reload()
     page.locator('#nav [data-go="15"]').click()
-    page.wait_for_function("document.getElementById('priceTitle').textContent.includes('均未更新')")
+    page.wait_for_function("document.getElementById('priceTitle').textContent.includes('更新异常')")
     assert '缓存 1 件' in page.inner_text('#priceTitle')
     page.click('#settingsNotify'); assert page.is_visible('#notifyCenter'); key('Escape')
-    page.uncheck('#compactLayout')
     page.check('#auto')
     page.evaluate('go(6)')
     check_filters()

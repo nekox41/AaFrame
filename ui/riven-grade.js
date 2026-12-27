@@ -52,21 +52,14 @@ const rvGrade=(()=>{
    const unit=({range:' m',punch_through:' m',combo_duration:' s',channeling_damage:'',parry_angle:'°'})[a.url_name]??'%'
    return {max,estimate,unit,diff:Math.abs(d)<=11.5+1e-9?d:null}
   })
-  const diffs=details.map(x=>x.diff),valid=diffs.filter(Number.isFinite)
-  const average=valid.reduce((a,b)=>a+b,0)/valid.length
-  return {rank,disposition,details,diffs,average,overall:letter(average)}
+  return {rank,disposition,details,diffs:details.map(x=>x.diff)}
  }
  function hint(g,i){
-  const d=i==null?g.average:g.diffs[i],x=g.details[i]
+  const d=g.diffs[i],x=g.details[i]
   const parts=[Number.isFinite(d)?(d>=0?'+':'')+d.toFixed(2)+'%':'数据不足或数值超界','倾向性 '+g.disposition]
   if(g.rank<8&&x)parts.push('R'+g.rank,x.estimate?'按满级面板估算':'满级约 '+x.max.toFixed(1)+x.unit)
-  if(i==null&&g.details.some(a=>a.estimate))parts.push('按满级面板估算')
   return parts.join(' · ')
  }
- function badge(g,i){
-  const rank=letter(i==null?g.average:g.diffs[i])
-  return '<span class="rvGrade" data-tier="'+rank[0]+'" title="'+safe(hint(g,i))+'">'+rank+'</span>'
- }
- return {grade,letter,badge,hint}
+ return {grade,letter,hint}
 })()
 if(typeof module!=='undefined')module.exports=rvGrade

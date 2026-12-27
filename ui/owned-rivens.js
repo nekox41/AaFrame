@@ -10,19 +10,16 @@ const ownedRivenData=(()=>{
   const attributes=raw.attributes.map(z=>{
    const slug=trimmed(z?.url_name)
    return {url_name:attr(slug)?slug:'',name:trimmed(z?.label||z?.name),positive:typeof z?.positive==='boolean'?z.positive:null,
+    roll:Number.isFinite(z?.roll)&&z.roll>=0&&z.roll<=1?z.roll:null,
     value:Number.isFinite(z?.value)?z.value:null,unit:['%','m','s','°','x'].includes(z?.unit)?z.unit:''}
   })
   if(!w&&!trimmed(raw.weapon_name)&&!trimmed(raw.name))return null
   return {weapon_url_name:weapon(w)?w:'',weapon_name:trimmed(raw.weapon_name),name:trimmed(raw.name),variant:trimmed(raw.variant),
    disposition:Number.isFinite(raw.disposition)&&raw.disposition>0&&raw.disposition<=2?raw.disposition:null,
+   re_rolls:Number.isInteger(raw.re_rolls)&&raw.re_rolls>=0&&raw.re_rolls<=99999?raw.re_rolls:null,
+   mastery_level:Number.isInteger(raw.mastery_level)&&raw.mastery_level>=8&&raw.mastery_level<=16?raw.mastery_level:null,
+   polarity:['madurai','vazarin','naramon','zenurik','unairu','penjaga'].includes(raw.polarity)?raw.polarity:'',
    riven_type:kinds.has(type)?type:'',mod_rank:Number.isInteger(raw.mod_rank)&&raw.mod_rank>=0&&raw.mod_rank<=8?raw.mod_rank:null,attributes}
- }
- function importCards(doc){
-  const list=Array.isArray(doc)?doc:doc?.rivens
-  if(!Array.isArray(list)||!list.length||list.length>2000)throw Error('需要包含 1 至 2000 张紫卡的 rivens 数组')
-  const cards=list.map(card)
-  if(cards.some(c=>!c))throw Error('存在无效的逐卡记录；未替换之前的明细')
-  return cards
  }
  function query(c){
   if(!c?.weapon_url_name||!c.attributes.every(z=>z.url_name&&z.positive!==null))return null
@@ -42,6 +39,6 @@ const ownedRivenData=(()=>{
   const g=grader.grade({...c,attributes:c.attributes.map(z=>({...z,value:z.value??NaN}))},type,c.disposition)
   return g.details.map((x,i)=>Number.isFinite(x.diff)&&!x.estimate?{letter:grader.letter(x.diff),hint:grader.hint(g,i)}:null)
  }
- return {card,importCards,query,same,grades}
+ return {card,query,same,grades}
 })()
 if(typeof module!=='undefined')module.exports=ownedRivenData

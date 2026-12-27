@@ -16,50 +16,28 @@ const rewardCatalog={
  'Forma Blueprint':{ducats:null}
 }
 
-test('batch refresh handles 404 fallback, same-day dedup, 6h ducats TTL and request coalescing',async()=>{
- let now=Date.parse('2026-12-26T12:00:00Z')
- const cache=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
- const calls=[]
- const fetcher=async({source,date})=>{
-  calls.push(source+(date?':'+date:''))
-  if(source==='ducats'){
-   return {ok:true,fetchedAt:now,body:JSON.stringify({payload:{previous_hour:[{item:'id_a',datetime:new Date(now).toISOString(),median:50,volume:10}],previous_day:[]}})}
-  }
-  if(source==='relics_run'){
-   if(date==='2026-12-26')return {ok:false,status:404}
-   return {ok:true,fetchedAt:now,body:JSON.stringify({'Item B':[{datetime:date+'T00:00:00Z',median:7,volume:12,item_id:'id_b',order_type:'closed'}]})}
-  }
-  return {ok:false,status:500}
- }
- // Concurrent refresh calls coalesce into one batch.
- const [r1,r2]=await Promise.all([cache.refresh({fetcher}),cache.refresh({fetcher})])
- assert.equal(r1.changed,true)
- assert.equal(r2.changed,true)
- assert.deepEqual(calls,['ducats','relics_run:2026-12-26','relics_run:2026-12-25'])
+const archive=(date,id='id_a',price=50)=>({ok:true,status:200,body:JSON.stringify({'Item A':[
+ {datetime:date+'T00:00:00Z',median:price,volume:20,item_id:id,order_type:'closed'}]})})
+
+test('bootstrap requests UTC yesterday only, coalesces and persists across days and forced refresh',async()=>{
+ let now=Date.parse('2026-12-26T00:01:00Z')
+ const create=()=>MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
+ const cache=create(),calls=[]
+ const fetcher=async args=>{calls.push(args);return archive(args.date)}
+ await Promise.all([cache.refresh({fetcher}),cache.refresh({fetcher})])
  assert.equal(cache.getEstimate('Item A'),50)
- assert.equal(cache.getEstimate('Item B'),7)
- assert.equal(cache.getEstimateInfo('Forma Blueprint').untradeable,true)
- assert.equal(cache.getEstimate('Unknown'),null)
-
- // Within 6h, neither ducats nor relics_run should be fetched again.
- calls.length=0
- now+=3600000
- await cache.refresh({fetcher})
- assert.deepEqual(calls,[])
-
- // After 6h, ducats refreshes; today 404 retry delay elapsed so checks relics once more.
- now+=6*3600000
- await cache.refresh({fetcher})
- assert.equal(calls[0],'ducats')
+ now+=10*MarketPolicy.DAY
+ const restored=create()
+ restored.loadSnapshot(cache.exportSnapshot())
+ await restored.refresh({fetcher,force:true})
+ assert.deepEqual(calls,[{source:'relics_run',date:'2026-12-25'}])
+ assert.equal(restored.getEstimateInfo('Item A').referencePrice,50)
 })
 
 test('live quotes stay isolated from statistical estimates and outages keep old cache',async()=>{
  let now=Date.parse('2026-12-26T12:00:00Z')
  const cache=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
- await cache.refresh({fetcher:async({source})=>source==='ducats'
-  ?{ok:true,fetchedAt:now,body:JSON.stringify({payload:{previous_day:[{item:'id_a',datetime:new Date(now).toISOString(),median:50,volume:20}]}})}
-  :{ok:false,status:503,error:'offline'}
- })
+ await cache.refresh({fetcher:async({date})=>archive(date)})
  assert.equal(cache.getEstimate('Item A'),50)
  cache.setLiveQuote('Item A',{lowestSell:null,highestBuy:40,status:'empty'})
  assert.equal(cache.getEstimate('Item A'),50)
@@ -89,10 +67,7 @@ test('expired and legacy estimates are historical, current statistics and outage
  let now=Date.parse('2026-12-26T12:00:00Z')
  const cache=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
  cache.migrateLegacyRewardPrices({time:now-35*86400000,prices:{'Item A':50,'Item B':5}})
- await cache.refresh({force:true,fetcher:async({source})=>source==='ducats'
-  ?{ok:true,fetchedAt:now,body:JSON.stringify({payload:{previous_day:[{item:'id_b',datetime:new Date(now).toISOString(),median:8,volume:20}]}})}
-  :{ok:false,status:503,error:'fixture'}
- })
+ await cache.refresh({fetcher:async({date})=>archive(date,'id_b',8)})
  cache.setLiveQuote('Item A',{lowestSell:null,highestBuy:null,status:'empty'})
  assert.equal(cache.getEstimate('Item A'),null)
  assert.equal(cache.getEstimateInfo('Item A').referencePrice,50)
@@ -117,57 +92,42 @@ test('expired and legacy estimates are historical, current statistics and outage
  assert.equal(restored.getEstimateInfo('Item B').referencePrice,8)
 })
 
-test('public diagnostics: partial failure, HTTP 404 archive fallback, bounds and reload',async()=>{
- let now=Date.parse('2026-12-27T03:51:01Z')
- const cache=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
- const raw='PRIVATE-TEST-CANARY',today='2026-12-27',yesterday='2026-12-26'
- const fetcher=async({source,date})=>{
-  if(source==='ducats')return {ok:false,status:403,kind:'http_error',error:'private '+raw}
-  if(source==='wfinfo')throw Error('private '+raw)
-  if(date===today)return {ok:false,status:404,error:raw}
-  return {ok:true,status:200,fetchedAt:now,body:JSON.stringify({'Item B':[{datetime:yesterday+'T00:00:00Z',median:7,volume:12,item_id:'id_b',order_type:'closed'}]})}
- }
- const result=await cache.refresh({fetcher})
- assert.equal(result.attempted,true);assert.equal(result.changed,true)
- const st=cache.getMarketStatus()
- assert.equal(st.itemCount,1);assert.equal(st.ducats.http,403);assert.equal(st.ducats.code,'http_error')
- assert.equal(st.ducats.fetchedAt,0);assert.equal(st.ducats.lastAttemptAt,now)
- assert.equal(st.relicsRun.status,'cached');assert.equal(st.relicsRun.observedDate,yesterday)
- assert.equal(st.relicsRun.checkedUnpublishedDate,today);assert.ok(st.relicsRun.retryAfter>now)
- assert.deepEqual(st.journal.map(e=>e.code),['http_error','request_failed','not_published','ok'])
- assert.doesNotMatch(JSON.stringify(cache.exportMetadata()),/PRIVATE-TEST-CANARY/)
- now+=3600000
- await cache.refresh({fetcher:async()=>({ok:true,status:200,body:'{}'})})
- const m=cache.exportMetadata()
- const restored=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
- restored.loadSnapshot({metadata:{...m,ducats:{...m.ducats,rawSecret:raw,error:raw},journal:[{source:raw,code:'ok',at:1},...m.journal]},estimates:cache.exportSnapshot().estimates})
- assert.equal(restored.getMarketStatus().ducats.code,'invalid_structure')
- assert.equal(restored.getMarketStatus().relicsRun.code,'not_published')
- assert.doesNotMatch(JSON.stringify(restored.exportMetadata()),/PRIVATE-TEST-CANARY/)
- for(let i=0;i<14;i++)await restored.refresh({force:true,fetcher:async()=>({ok:false,status:429,retryAfterSec:70,error:raw})})
+test('failed initialization backs off, sanitizes diagnostics and retries after restart',async()=>{
+ let now=Date.parse('2026-12-26T12:00:00Z')
+ const create=()=>MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
+ const cache=create()
+ let calls=0
+ const fetcher=async()=>{calls++;return {ok:false,status:404,error:'PRIVATE-CANARY'}}
+ await cache.refresh({fetcher})
+ await cache.refresh({fetcher})
+ assert.equal(calls,1)
+ assert.equal(cache.getMarketStatus().relicsRun.code,'not_published')
+ const saved=cache.exportSnapshot()
+ saved.metadata.relicsRun.raw='PRIVATE-CANARY'
+ const restored=create()
+ restored.loadSnapshot(saved)
+ assert.ok(!JSON.stringify(restored.exportSnapshot()).includes('PRIVATE-CANARY'))
+ now+=6*3600000
+ await restored.refresh({fetcher:async()=>({ok:true,status:200,body:'bad'})})
+ assert.equal(restored.getMarketStatus().relicsRun.code,'invalid_structure')
+ for(let i=0;i<40;i++)await restored.refresh({force:true,fetcher:async()=>({ok:false,status:429,retryAfterSec:70})})
  assert.equal(restored.getMarketStatus().journal.length,36)
- assert.equal(restored.getMarketStatus().ducats.code,'rate_limited')
- assert.equal(restored.getEstimate('Item B'),7)
+ assert.equal(restored.getMarketStatus().relicsRun.code,'rate_limited')
 })
-test('empty valid response / rejected JSON is not silently recorded as a successful update',async()=>{
- const now=Date.parse('2026-12-27T04:00:00Z'),cache=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
- const r=await cache.refresh({fetcher:async({source})=>({ok:true,status:200,body:source==='ducats'?'{"payload":{}}':'{"secret": PRIVATE-TEST-CANARY}'})})
- assert.equal(r.changed,false);assert.equal(r.attempted,true)
- assert.equal(r.status.ducats.code,'no_items');assert.equal(r.status.relicsRun.code,'invalid_structure')
- assert.equal(r.status.relicsRun.fetchedAt,0)
- assert.doesNotMatch(JSON.stringify(cache.exportMetadata()),/PRIVATE-TEST-CANARY/)
-})
-test('validated older archive is usable even when the newest reply is malformed; no extra WFInfo calls',async()=>{
- const now=Date.parse('2026-12-27T04:00:00Z'),cache=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
- const seen=[]
- const r=await cache.refresh({fetcher:async({source,date})=>{
-  seen.push(source)
-  return {ok:true,status:200,body:source==='ducats'?'{"payload":{}}':date==='2026-12-27'?'{}':JSON.stringify({'Item A':[{datetime:date+'T00:00:00Z',median:14,volume:3,item_id:'id_a',order_type:'closed'}]})}
- }})
- assert.equal(r.status.relicsRun.status,'cached');assert.equal(r.status.relicsRun.code,'no_items')
- assert.equal(r.status.relicsRun.observedDate,'2026-12-26');assert.equal(r.status.relicsRun.fetchedAt,now)
- assert.equal(cache.getEstimate('Item A'),14);assert.deepEqual(r.errors,['ducats'])
- assert.ok(!seen.includes('wfinfo'))
- const failed=await cache.refresh({force:true,fetcher:async()=>{throw Error('failure')}})
- assert.deepEqual(failed.errors,['ducats','relics_run']);assert.equal(failed.status.wfinfo.lastAttemptAt,0)
+
+test('history replaces old estimate, empty and failed updates retain price and success time',()=>{
+ let now=Date.parse('2026-12-26T12:00:00Z')
+ const store=MarketCache.create({wmItems,rewardCatalog,policy:MarketPolicy,history:MarketHistory,nowFn:()=>now})
+ const target=store.target('Item A')
+ assert.equal(store.target('Forma Blueprint'),null)
+ assert.equal(store.target('unknown'),null)
+ const response={history:{'48hours':[{median:9,volume:12,datetime:new Date(now).toISOString()}]}}
+ assert.ok(store.applyStatistics(target,response).changed)
+ const stamp=now
+ now+=1000
+ assert.equal(store.applyStatistics(target,{history:{}}).code,'no_items')
+ assert.equal(store.applyStatistics(target,{status:509,retryAfter:100}).retryAfter,now+100000)
+ assert.equal(store.getEstimate('Item A'),9)
+ assert.equal(store.getEstimateInfo('Item A').fetchedAt,stamp)
+ assert.equal(store.getEstimate('Item A',{rank:1}),null)
 })

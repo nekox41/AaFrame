@@ -57,6 +57,7 @@ async function scan(path,kind,trigger=null){
  api.onRelicOpenRequest.fire()
  if(!path){
   const labels=guide.rewards(relicRewards)
+  window.marketQuotes?.rewards?.(relicRewards.map(x=>x.name))
   await showGuide(labels).catch(()=>null)
  }
  }

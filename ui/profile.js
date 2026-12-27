@@ -30,7 +30,7 @@ function renderProfile(doc){
  <div class="pfBody"><article><div class="bar"><h2>装备使用率</h2><select id="pfGroup" aria-label="装备类别">${groups.map(g=>'<option>'+safe(g)+'</option>').join('')}</select></div><div id="pfGear"></div></article>
  <article><div class="bar"><h2>敌人击杀</h2><b>${kills.length?fmt(kills.reduce((a,x)=>a+x.kills,0)):'—'}</b></div>
  <input type="search" id="pfSearch" placeholder="搜索敌人"><div id="pfKills"></div></article></div>
- <small>${safe(stockLabel())}　·　v0.2.21</small></div>`
+ <small>${safe(stockLabel())}</small></div>`
  $('pfSync').onclick=openStock
  $('pfGroup').hidden=!usage.length
  $('pfSearch').hidden=!kills.length
@@ -38,11 +38,11 @@ function renderProfile(doc){
   $('pfGear').innerHTML=usage.filter(x=>x.group===$('pfGroup').value).map(x=>{
    const art=['frames','weapons','companions','misc'].map(c=>stockData[c+'|'+x.name]).find(Boolean)
    return `<div class="pfCard">${planner.image({img:art?.[3]})}<div><b>${safe(x.label)}</b><progress max="100" value="${x.percent}"></progress><small>击杀 ${fmt(x.kills)}　爆头 ${fmt(x.headshots)}</small></div><strong>${x.percent.toFixed(1)}%</strong></div>`
-  }).join('')||'<p>本次快照未提供装备使用时间</p>'
+  }).join('')||'<p>暂无使用记录</p>'
  }
  $('pfSearch').oninput=()=>{
   const q=$('pfSearch').value.trim().toLowerCase()
-  $('pfKills').innerHTML=kills.filter(x=>(x.label+x.type).toLowerCase().includes(q)).map(x=>`<div><span>${safe(x.label)}</span><b>${fmt(x.kills)}</b></div>`).join('')||'<p>'+(kills.length?'未找到敌人':'本次快照未提供敌人击杀统计')+'</p>'
+  $('pfKills').innerHTML=kills.filter(x=>(x.label+x.type).toLowerCase().includes(q)).map(x=>`<div><span>${safe(x.label)}</span><b>${fmt(x.kills)}</b></div>`).join('')||'<p>'+(kills.length?'未找到敌人':'暂无击杀记录')+'</p>'
  }
  $('pfGroup').onchange()
  $('pfSearch').oninput()

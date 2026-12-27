@@ -129,6 +129,8 @@ function acceptStock(doc){
  if(mastery)doc={...doc,mastery,items:doc.items.filter(x=>x.category!=="mastery")}
  const profile=doc.items.find(x=>x.category==='profile')
  if(profile)doc={...doc,profile,items:doc.items.filter(x=>x.category!=='profile')}
+ const rivens=doc.items.filter(x=>x.category==='riven_card')
+ doc={...doc,rivens,items:doc.items.filter(x=>x.category!=='riven_card')}
  stock.snapshot=doc
  updateStock()
  setGuideSnapshot(doc)

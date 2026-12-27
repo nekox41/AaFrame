@@ -114,7 +114,7 @@ function drawArbList(){
  $('arbPrev').disabled=arb.page===1
  $('arbNext').disabled=arb.page===pages
  $('arbPage').textContent=arb.page+' / '+pages
- $('arbRows').innerHTML=rows.slice((arb.page-1)*arb.size,arb.page*arb.size).join('')||'<tr><td colspan="6">'+(available?'没有符合条件的仲裁，请调整筛选。':'此日期暂无排期，请更新或切换日期。')+'</td></tr>'
+ $('arbRows').innerHTML=rows.slice((arb.page-1)*arb.size,arb.page*arb.size).join('')||'<tr><td colspan="6">'+(available?'无匹配仲裁':'当日暂无排期')+'</td></tr>'
 }
 function drawArbitrations(){
  const now=Date.now()

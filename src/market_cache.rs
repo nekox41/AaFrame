@@ -12,7 +12,6 @@ const MAX_ESTIMATES_BYTES: usize = 20 * 1024 * 1024;
 const MAX_METADATA_BYTES: usize = 1024 * 1024;
 const MAX_RELICS_BYTES: usize = 20 * 1024 * 1024;
 const MAX_DUCATS_BYTES: usize = 5 * 1024 * 1024;
-const MAX_WFINFO_BYTES: usize = 5 * 1024 * 1024;
 
 static FILE_LOCK: Mutex<()> = Mutex::new(());
 
@@ -55,11 +54,6 @@ fn allowlisted_url(source: &str, date: Option<&str>) -> Result<(String, usize, D
         "ducats" => Ok((
             "https://api.warframe.market/v1/tools/ducats".into(),
             MAX_DUCATS_BYTES,
-            Duration::from_secs(15),
-        )),
-        "wfinfo" => Ok((
-            "https://api.warframestat.us/wfinfo/prices".into(),
-            MAX_WFINFO_BYTES,
             Duration::from_secs(15),
         )),
         _ => Err("不支持的行情来源".into()),
@@ -287,7 +281,7 @@ pub async fn market_fetch_batch(source: String, date: Option<String>) -> Result<
         let req = agent
             .get(&url)
             .set("Accept", "application/json")
-            .set("User-Agent", "AaWarframeTools/0.2.21");
+            .set("User-Agent", concat!("AaWarframeTools/", env!("CARGO_PKG_VERSION")));
         let fetched_at = now_ms();
         match req.call() {
             Ok(resp) => {
@@ -366,7 +360,7 @@ mod tests {
         assert!(allowlisted_url("relics_run", Some("2026-12-2")).is_err());
         assert!(allowlisted_url("relics_run", None).is_err());
         assert!(allowlisted_url("ducats", None).is_ok());
-        assert!(allowlisted_url("wfinfo", None).is_ok());
+        assert!(allowlisted_url("wfinfo", None).is_err());
         assert!(allowlisted_url("https://evil.example/data.json", None).is_err());
     }
 

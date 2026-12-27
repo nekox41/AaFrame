@@ -87,11 +87,12 @@ const MarketHistory=(()=>{
     if(!row||typeof row!=='object')continue
     const orderType=row.order_type
     if(orderType!=='closed'&&orderType!=='buy'&&orderType!=='sell')continue
-    const itemId=(typeof row.item_id==='string'&&row.item_id)||idx.byEn.get(itemName.toLowerCase())||null
+    let itemId=(typeof row.item_id==='string'&&row.item_id)||idx.byEn.get(itemName.toLowerCase())||null
     if(!itemId){unmatched++;continue}
     if(idx.byId.size&&!idx.byId.has(itemId)){
      const fallbackId=idx.byEn.get(itemName.toLowerCase())
      if(!fallbackId){unmatched++;continue}
+     itemId=fallbackId
     }
     const rank=Number.isInteger(row.mod_rank)&&row.mod_rank>=0?row.mod_rank:0
     const subtype=normalizeSubtype(row)
@@ -176,55 +177,36 @@ const MarketHistory=(()=>{
   }
  }
 
- function parseWfinfo(raw,{wmItems={},fetchedAt=Date.now()}={}){
-  let doc=raw
-  if(typeof raw==='string'){
-   const trimmed=raw.trimStart()
-   if(!trimmed||trimmed.startsWith('<'))throw Error('invalid_wfinfo_content')
-   doc=JSON.parse(raw)
+ // WM supplies bucket statistics, not individual trades. Never combine daily
+ // and hourly buckets, since they overlap.
+ function closedPrice(data,target,now,minVolume=5){
+  for(const [period,hours] of [['48hours',24],['48hours',48],['90days',168]]){
+   if(!Array.isArray(data?.[period]))continue
+   const rows=[]
+   let volume=0,observedAt=0
+   for(const row of data[period]){
+    if(!row||(row.mod_rank??0)!==target.rank||normalizeSubtype(row)!==target.subtype)continue
+    const at=parseTimestamp(row.datetime),n=nonNegativeInt(row.volume)
+    const price=positiveNumber(row.median)
+    if(!price||!n||!at||at>now||now-at>hours*3600000)continue
+    rows.push({price,n})
+    volume+=n
+    observedAt=Math.max(observedAt,at)
+   }
+   if(!volume||(volume<minVolume&&hours<168))continue
+   let total=0
+   for(const {price,n} of rows.sort((a,b)=>a.price-b.price)){
+    total+=n
+    if(total*2>=volume)return {price,volume,observedAt,hours}
+   }
   }
-  if(!Array.isArray(doc))throw Error('invalid_wfinfo_structure')
-  const idx=indexCatalog(wmItems)
-  const items=new Map()
-  for(const row of doc){
-   if(!row||typeof row!=='object'||typeof row.name!=='string')continue
-   const itemId=idx.byEn.get(row.name.toLowerCase())
-   if(!itemId)continue
-   const customAvg=positiveNumber(row.custom_avg)
-   if(customAvg===null)continue
-   const volume=nonNegativeInt(row.today_vol)+nonNegativeInt(row.yesterday_vol)
-   items.set(itemId,{
-    itemId,
-    slug:idx.slugById.get(itemId)||null,
-    name:row.name,
-    price:customAvg,
-    volume,
-    observedAt:fetchedAt,
-    fetchedAt
-   })
-  }
-  return {
-   source:'wfinfo',
-   observedAt:fetchedAt,
-   fetchedAt,
-   itemCount:items.size,
-   items
-  }
+  return null
  }
 
- // Strict priority order:
- // 1. Ducats previous_hour median (volume >= minHourlyVolume)
- // 2. Ducats previous_day median
- // 3. Relics.run closed median
- // 4. Reliable weighted average (wa_price)
- // 5. Relics.run sell median (clearly marked)
- // 6. WFInfo custom_avg fallback
- // 7. Previous valid estimate within retention window
- // 8. null
  function selectEstimate(candidates,{minHourlyVolume=5,maxAgeMs=30*86400000,now=Date.now()}={}){
   if(!candidates||typeof candidates!=='object')return null
   const fresh=c=>c&&c.price>0&&(!maxAgeMs||!c.observedAt||now-c.observedAt<=maxAgeMs)
-  const {ducatsHour,ducatsDay,relicsClosed,relicsSell,wfinfo,previous}=candidates
+  const {ducatsHour,ducatsDay,relicsClosed,relicsSell,previous}=candidates
 
   const list=[]
   if(ducatsHour&&ducatsHour.volume>=minHourlyVolume&&ducatsHour.median>0){
@@ -244,10 +226,6 @@ const MarketHistory=(()=>{
   if(relicsSell&&relicsSell.median>0){
    list.push({price:relicsSell.median,source:'relics_run',basis:'sell_median',observedAt:relicsSell.observedAt,fetchedAt:relicsSell.fetchedAt,volume:relicsSell.volume,confidence:'low'})
   }
-  if(wfinfo&&wfinfo.price>0){
-   list.push({price:wfinfo.price,source:'wfinfo',basis:'custom_avg',observedAt:wfinfo.observedAt,fetchedAt:wfinfo.fetchedAt,volume:wfinfo.volume,confidence:'fallback'})
-  }
-
   for(const c of list){
    if(fresh(c))return c
   }
@@ -274,11 +252,12 @@ const MarketHistory=(()=>{
   nonNegativeInt,
   utcDateString,
   candidateDates,
+  normalizeSubtype,
   buildVariantKey,
   indexCatalog,
   parseRelicsRun,
   parseDucats,
-  parseWfinfo,
+  closedPrice,
   selectEstimate,
   validateSnapshot
  }

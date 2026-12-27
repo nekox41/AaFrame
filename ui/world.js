@@ -85,7 +85,7 @@ function renderWorld(){
  const key=[stamp(week?.Expiry),world.busy].join('/')
  if(world.key===key)return
  world.key=key
- const empty=world.busy?'正在获取世界状态…':'暂无有效数据，请稍后刷新'
+ const empty=world.busy?'正在获取世界状态…':'暂无数据'
  $('choices').innerHTML=week?['EXC_NORMAL','EXC_HARD'].map((category,i)=>{
  const list=week.CategoryChoices?.find(c=>c.Category===category)?.Choices||[]
  return `<p>${i?'钢铁之路 · 灵化之源':'普通 · 战甲'}</p><div class="choices">${list.map(n=>`<span class="tag" title="${safe(n)}">${safe(weaponLabels[n]||n)}</span>`).join('')||'暂无数据'}</div>`

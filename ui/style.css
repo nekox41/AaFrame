@@ -35,7 +35,7 @@ button.pink:active:enabled{transform:translateY(1px);filter:brightness(.98)}
 tbody tr{transition:background-color .15s ease}
 tbody tr:hover{background:var(--row);cursor:pointer}td:last-child{text-align:right}tr:last-child td{border:none}dialog{color:var(--text);width:420px}dialog::backdrop{background:var(--scrim)}pre{white-space:pre-wrap;overflow-wrap:anywhere}#cards{display:flex;gap:8px;flex-wrap:wrap}#file{min-width:200px}
 @media(max-width:1080px){body{--rail:164px}main{padding:0 16px 16px}.brand{padding:16px 10px;font-size:17px}.grid,.stats{gap:10px}.stat,article{padding:14px}.hero{padding:20px}.hero h1{font-size:24px}.stat b{font-size:21px}header input{width:220px}}
-.compact td,.compact th{padding:7px}.compact nav button{padding-block:6px}[hidden]{display:none!important}
+[hidden]{display:none!important}
 .brand{font-size:18px;white-space:nowrap;gap:9px}.brand small{letter-spacing:1.6px}@media(max-width:1080px){.brand{font-size:16px}.brand img{width:36px}}
 
 #theme{background:transparent;color:var(--nav);border:0;padding:8px}

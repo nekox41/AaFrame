@@ -62,7 +62,7 @@ const stockGrid=(()=>{
   const all=isFoundry?foundry(doc.items,foundryData):inventory(doc.items,stockData,rewardCatalog,masteryData.gear)
   if(!isFoundry)relicBook??=InventoryRelics.create(masteryData.relics,rewardCatalog)
   $('page').innerHTML=`<div class="warehouse"><div class="bar"><div id="stockTabs"></div><button id="stockManage">管理同步</button></div>
-  <div id="weaponTabs"></div><div class="stockTools"><input type="search" id="stockQuery" placeholder="搜索中英文名称"><select id="stockOwned" aria-label="持有状态"><option>全部物品</option><option>已拥有</option><option>未拥有</option></select><select id="stockSort" aria-label="库存排序"><option>名称</option><option>数量从高到低</option><option>数量从低到高</option></select><span class="tag" id="stockTotal"></span><div id="stockPager"><button id="stockPrev">上一页</button><span id="stockPage"></span><button id="stockNext">下一页</button></div></div>
+  <div id="weaponTabs"></div><div class="stockTools"><input type="search" id="stockQuery" placeholder="搜索中英文名称"><select id="stockOwned" aria-label="持有状态"><option>全部物品</option><option>已拥有</option><option>未拥有</option></select><select id="stockSort" aria-label="库存排序"><option>名称</option><option>数量从高到低</option><option>数量从低到高</option></select><button type="button" data-refresh-quotes hidden>刷新行情</button><span class="tag" id="stockTotal"></span><div id="stockPager"><button id="stockPrev">上一页</button><span id="stockPage"></span><button id="stockNext">下一页</button></div></div>
   <div id="stockGrid"></div><p id="stockEmpty"></p><small id="asOf"></small>${isFoundry?'':InventoryRelics.dialogHtml()}</div>`
   $('stockManage').onclick=openStock
   $('asOf').textContent=stockLabel()
@@ -109,7 +109,7 @@ const stockGrid=(()=>{
    $('stockNext').disabled=state.page===pages
    $('stockGrid').innerHTML=list.slice(size*(state.page-1),size*state.page).map(x=>{
     const estInfo=window.marketQuotes?.getEstimateInfo?.(x.name)
-    const price=estInfo?estInfo.price:window.rewardPrices?.[x.name]
+    const price=estInfo?(estInfo.price??(estInfo.stale&&estInfo.source!=='warframe_market_live_legacy'?estInfo.referencePrice:null)):window.rewardPrices?.[x.name]
     const quote=window.quoteInfo?.(x.name)
     const tipMeta=[quote?.history||[estInfo?.sourceLabel,estInfo?.basisLabel].filter(Boolean).join(' · '),
       quote?.updated?'行情 '+new Date(quote.updated).toLocaleString('zh-CN'):''].filter(Boolean).join(' · ')
@@ -119,7 +119,7 @@ const stockGrid=(()=>{
     const relicAction=!isFoundry&&x.tab==='遗物'?'<button type="button" class="stockRelicOpen" data-relic="'+safe(x.name)+'" aria-haspopup="dialog" aria-label="'+safe('查看 '+x.label+' 的掉落与价格')+'"></button>':''
     const action=eligible?(planningData.recipes[planningData.gear[x.name]]?
      '<button class="planAdd" title="添加或移出铸造规划" data-plan="'+safe(x.name)+'" aria-label="铸造规划 '+safe(x.label)+'" aria-pressed="'+planner.targets.has(x.name)+'">'+(planner.targets.has(x.name)?'✓':'＋')+'</button>':'<span class="noRecipe">无配方</span>'):''
-    return '<article class="stockTile'+(x.count?'':' missing')+'" title="'+safe([x.name,tipMeta].filter(Boolean).join(' · '))+'">'+relicAction+action+'<div class="stockArt">'+icon(({战甲:1,武器:9,遗物:5,资源:4,'Prime 部件':6})[x.tab]||1)+picture+'</div><b>'+safe(x.label)+'</b><div><strong>'+Number(x.count).toLocaleString()+'</strong> '+(x.category==='crafting'?'制作中':x.count?'已拥有':'未拥有')+'</div><small>'+safe(info||x.group||categories[x.category])+'</small></article>'
+    return '<article '+(!isFoundry&&x.tab==='Prime 部件'?'data-quote="'+safe(x.name)+'" ':'')+'class="stockTile'+(x.count?'':' missing')+'" title="'+safe([x.name,tipMeta].filter(Boolean).join(' · '))+'">'+relicAction+action+'<div class="stockArt">'+icon(({战甲:1,武器:9,遗物:5,资源:4,'Prime 部件':6})[x.tab]||1)+picture+'</div><b>'+safe(x.label)+'</b><div><strong>'+Number(x.count).toLocaleString()+'</strong> '+(x.category==='crafting'?'制作中':x.count?'已拥有':'未拥有')+'</div><small>'+safe(info||x.group||categories[x.category])+'</small></article>'
    }).join('')
   }
   $('stockGrid').addEventListener('load',e=>e.target.parentElement.classList.add('loaded'),true)
@@ -130,21 +130,6 @@ const stockGrid=(()=>{
    if(!selectedRelic)return
    $('stockRelicTitle').textContent=selectedRelic.label
    $('stockRelicBody').innerHTML=InventoryRelics.render(relicBook.rewards(selectedRelic.name),window.marketQuotes)
-  }
-  async function refreshRelic(view){
-   const market=window.marketQuotes,status=$('stockRelicStatus')
-   status.textContent=''
-   if(!market?.refresh||!relicBook.rewards(view.name).some(row=>row.listed&&!market.getEstimateInfo(row.name)?.price))return
-   status.textContent='正在检查市场行情…'
-   let failed
-   try{
-    // The public cache coalesces batch refreshes and enforces source TTL and backoff.
-    const result=await market.refresh({force:false})
-    failed=!!(result?.errors?.length||result?.status?.hasError)
-   }catch{failed=true}
-   if(!dialog.open||selectedRelic!==view||!dialog.isConnected)return
-   paintRelic()
-   status.textContent=failed?'部分行情源暂不可用，已保留本地数据。':''
   }
   if(dialog)dialog.onclose=()=>{
    if(selectedRelic&&!dialog.open){
@@ -159,7 +144,6 @@ const stockGrid=(()=>{
     selectedRelic={name:relic.dataset.relic,label:relic.closest('article').querySelector('b').textContent,button:relic}
     paintRelic()
     dialog.showModal()
-    void refreshRelic(selectedRelic)
     return
    }
    const b=e.target.closest('[data-plan]')

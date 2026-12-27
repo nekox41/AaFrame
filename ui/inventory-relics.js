@@ -37,7 +37,7 @@ const InventoryRelics=(()=>{
   return row.listed?'暂无行情':'无市场条目'
  }
  function dialogHtml(){
-  return '<dialog id="stockRelicDetail" aria-labelledby="stockRelicTitle"><div class="activityHead"><div><small>遗物掉落</small><h2 id="stockRelicTitle"></h2></div><form method="dialog"><button aria-label="关闭遗物详情" autofocus>×</button></form></div><div id="stockRelicBody"></div><p id="stockRelicStatus" role="status"></p></dialog>'
+  return '<dialog id="stockRelicDetail" aria-labelledby="stockRelicTitle"><div class="activityHead"><div><small>遗物掉落</small><h2 id="stockRelicTitle"></h2></div><button type="button" data-refresh-quotes hidden>刷新行情</button><form method="dialog"><button aria-label="关闭遗物详情" autofocus>×</button></form></div><div id="stockRelicBody"></div><p id="stockRelicStatus" role="status"></p></dialog>'
  }
  function render(rows,market){
   if(!rows.length)return '<p>此遗物暂无掉落数据。</p>'
@@ -45,8 +45,8 @@ const InventoryRelics=(()=>{
    const info=market?.getEstimateInfo(row.name)
    const date=info?.observedAt?new Date(info.observedAt).toLocaleDateString('zh-CN'):''
    const basis=[info?.sourceLabel,info?.basisLabel,date].filter(Boolean).join(' · ')
-   return '<tr><th scope="row">'+safe(row.label)+(row.name===row.label?'':'<small>'+safe(row.name)+'</small>')+'</th><td>'+safe(+(row.chance*100).toFixed(2))+'%</td><td>'+safe(priceText(row,info))+(basis?'<small>'+safe(basis)+'</small>':'')+'</td></tr>'
-  }).join('')+'</tbody></table><p>价格取自本地市场行情缓存，不代表当前卖单。</p>'
+   return '<tr'+(row.listed?' data-quote="'+safe(row.name)+'"':'')+'><th scope="row">'+safe(row.label)+(row.name===row.label?'':'<small>'+safe(row.name)+'</small>')+'</th><td>'+safe(+(row.chance*100).toFixed(2))+'%</td><td>'+safe(priceText(row,info))+(basis?'<small>'+safe(basis)+'</small>':'')+'</td></tr>'
+  }).join('')+'</tbody></table><p>本地参考价 · 非实时卖单</p>'
  }
  return {create,priceText,dialogHtml,render}
 })()

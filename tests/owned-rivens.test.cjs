@@ -5,9 +5,9 @@ const raw={weapon_name:'例',weapon_url_name:'sample',variant:'base',riven_type:
  {url_name:'critical_chance',positive:true,value:149.99*.99},{url_name:'multishot',positive:true,value:90*.99}]}
 test('one source row is one card; no inference from class/quantity or extra fields',()=>{
  assert.equal(D.card({name:'RawRifleRandomMod',count:90}),null)
- const [a,b]=D.importCards({rivens:[{...raw,external_id:'drop'},raw]})
+ const [a,b]=[{...raw,external_id:'drop'},raw].map(D.card)
  assert.deepEqual(a,b);assert.equal(a.external_id,undefined)
- assert.throws(()=>D.importCards({items:[raw]}));assert.throws(()=>D.importCards([raw,null]))
+ assert.equal(D.card(null),null);assert.equal(D.card({items:[raw]}),null)
 })
 test('actual signed set, order independent, values are NOT search criteria',()=>{
  const a=D.card(raw),q=D.query(a);assert.equal(q.negative_stats,'')

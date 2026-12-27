@@ -1,6 +1,6 @@
 [package]
 name="aa-warframe"
-version="0.2.21"
+version="0.7.0"
 edition="2021"
 [features]
 default = []

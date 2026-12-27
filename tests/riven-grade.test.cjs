@@ -10,8 +10,8 @@ function roll(p,n,m,penalty,scale=1){
 for(const [p,n,m,penalty] of [[2,0,.99],[2,1,1.2375,-.495],[3,0,.75],[3,1,.9375,-.75]]){
  test('评级组合 '+p+'+'+n,()=>{
   const r=roll(p,n,m,penalty)
-  assert.equal(grade(r,data).overall,'B')
-  assert.equal(grade({...roll(p,n,m,penalty,1/9),mod_rank:0},data).overall,'B')
+  assert.deepEqual(grade(r,data).diffs.map(letter),Array(p+n).fill('B'))
+  assert.deepEqual(grade({...roll(p,n,m,penalty,1/9),mod_rank:0},data).diffs.map(letter),Array(p+n).fill('B'))
   if(n){
    r.attributes.at(-1).value*=.9
    assert.equal(letter(grade(r,data).diffs.at(-1)),'S')
@@ -23,9 +23,10 @@ test('边界、反向后坐力、固定倾向与未知数值',()=>{
  const r=roll(2,0,.99)
  r.attributes[0].url_name='recoil';r.attributes[0].value*=-.92
  assert.equal(letter(grade(r,data).diffs[0]),'A+')
- assert.equal(grade(r,data).overall,'A-')
+ assert.deepEqual(grade(r,data).diffs.map(letter),['A+','B'])
+ assert.ok(!('overall' in grade(r,data)))
  assert.equal(grade(r,data).disposition,1.2)
- assert.equal(grade(roll(2,0,.99,0,3),data).overall,'?')
+ assert.deepEqual(grade(roll(2,0,.99,0,3),data).diffs.map(letter),['?','?'])
 })
 const {filters,matches,resolve}=require('../ui/riven-tools.js')
 const {fresh,query}=require('../ui/riven-watch.js')
@@ -60,7 +61,7 @@ test('R0、R4、R8 与缺省等级按固定倾向换算',()=>{
  for(const rank of [0,4,8,undefined]){
   const item=roll(2,1,1.2375,-.495,((rank??8)+1)/9)
   const g=grade({...item,mod_rank:rank},'rifle')
-  assert.equal(g.overall,'B')
+  assert.deepEqual(g.diffs.map(letter),['B','B','B'])
   assert.ok(Math.abs(g.details[0].max-133.65)<1e-8)
   assert.equal(g.details[0].estimate,false)
   if(rank===0)assert.match(hint(g,0),/R0 · 满级约 133.7%/)

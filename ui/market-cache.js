@@ -1,5 +1,6 @@
 const MarketCache=(()=>{
  const SOURCE_LABELS={
+  wm_statistics:'WM 成交统计',
   wm_ducats:'WM Ducats 统计',
   relics_run:'Relics.run 日统计',
   wfinfo:'WFInfo 备用估值',
@@ -7,6 +8,7 @@ const MarketCache=(()=>{
  }
 
  const BASIS_LABELS={
+  weighted_median:'分时中位价按成交量加权',
   hour_median:'小时成交中位',
   day_median:'日成交中位',
   closed_median:'日成交中位',
@@ -18,7 +20,7 @@ const MarketCache=(()=>{
  }
 
  // Only these fields and symbolic codes can reach the diagnostics UI and on-disk history.
- const sourceKeys=['ducats','relicsRun','wfinfo']
+ const sourceKeys=['relicsRun','statistics','ducats']
  const reasons=new Set(['ok','not_published','timeout','network_error','http_error','rate_limited','bandwidth_limited','server_error','not_found','invalid_content','invalid_structure','no_items','abnormally_small','older_date','response_limit','request_failed','unknown'])
  const timestamp=v=>Number.isSafeInteger(v)&&v>=0&&v<8640000000000000?v:0
  const isoDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:''
@@ -42,12 +44,10 @@ const MarketCache=(()=>{
  }
  function create({wmItems={},rewardCatalog={},policy=MarketPolicy,history=MarketHistory,nowFn=Date.now}={}){
   const idx=history.indexCatalog(wmItems)
-  const slugByRewardName=new Map()
   const idByRewardName=new Map()
   if(rewardCatalog&&typeof rewardCatalog==='object'){
    for(const [name,meta] of Object.entries(rewardCatalog)){
     if(meta?.slug){
-     slugByRewardName.set(name,meta.slug)
      const id=idx.bySlug.get(meta.slug.toLowerCase())
      if(id)idByRewardName.set(name,id)
     }
@@ -61,8 +61,8 @@ const MarketCache=(()=>{
   let metadata={
    version:1,
    relicsRun:{observedDate:'',observedAt:0,fetchedAt:0,lastAttemptAt:0,checkedUnpublishedDate:'',retryAfter:0,itemCount:0,status:'idle',error:''},
-   ducats:{observedAt:0,fetchedAt:0,lastAttemptAt:0,retryAfter:0,itemCount:0,status:'idle',error:''},
-   wfinfo:{fetchedAt:0,lastAttemptAt:0,itemCount:0,status:'idle',error:''}
+   ducats:{observedAt:0,fetchedAt:0,lastAttemptAt:0,retryAfter:0,itemCount:0,status:'idle'},
+   statistics:{fetchedAt:0,lastAttemptAt:0,retryAfter:0,status:'idle'}
   }
   let journal=[]
   let volatileSet=new Set()
@@ -99,7 +99,7 @@ const MarketCache=(()=>{
    }
    const est=rec.estimate
    const ttl=policy.itemTtl({name:rec.name||res.name},heatMap.get(res.name)||heatMap.get(rec.name),volatileSet.has(vkey))
-   const stale=est.observedAt>0&&(nowFn()-est.observedAt>ttl)
+   const stale=nowFn()-(est.fetchedAt||est.observedAt||0)>=ttl
    // Preserve unverified or expired values on disk as references, never as current estimates.
    const referenceOnly=stale||!est.observedAt||est.source==='warframe_market_live_legacy'
    return {
@@ -190,6 +190,7 @@ const MarketCache=(()=>{
     for(const [vkey,rec] of Object.entries(savedEst.items)){
      if(!rec||typeof rec!=='object'||!rec.estimate||!(rec.estimate.price>0))continue
      estimates.set(vkey,rec)
+     if(rec.volatile===true)volatileSet.add(vkey)
     }
    }
   }
@@ -197,7 +198,7 @@ const MarketCache=(()=>{
   function exportSnapshot(){
    const items={}
    for(const [vkey,rec] of estimates.entries()){
-    if(rec?.estimate?.price>0)items[vkey]=rec
+    if(rec?.estimate?.price>0)items[vkey]={...rec,volatile:volatileSet.has(vkey)}
    }
    return {metadata:exportMetadata(),estimates:{version:1,items}}
   }
@@ -243,19 +244,15 @@ const MarketCache=(()=>{
    if(!check.ok)return {applied:false,reason:check.reason}
    const now=nowFn()
    let updated=0
-   const nextVolatile=new Set()
+   const nextVolatile=new Set(volatileSet)
    for(const [vkey,bucket] of parsed.variants.entries()){
     const existing=estimates.get(vkey)
     const prevEst=existing?.estimate||null
-    const prevDucats=existing?.ducats||null
     const est=history.selectEstimate({
-     ducatsHour:prevDucats?.hour,
-     ducatsDay:prevDucats?.day,
      relicsClosed:bucket.stats.closed,
-     relicsSell:bucket.stats.sell,
-     previous:prevEst
-    },{minHourlyVolume:policy.MIN_HOURLY_VOLUME,now})
-    if(!est)continue
+     relicsSell:bucket.stats.sell
+    },{now})
+    if(!est?.observedAt||prevEst?.observedAt>=est.observedAt&&prevEst.source!=='warframe_market_live_legacy')continue
     if(prevEst&&policy.isVolatile(prevEst.price,est.price))nextVolatile.add(vkey)
     estimates.set(vkey,{
      itemId:bucket.itemId,
@@ -263,11 +260,11 @@ const MarketCache=(()=>{
      name:bucket.name,
      rank:bucket.rank,
      subtype:bucket.subtype,
-     estimate:est,
-     ducats:prevDucats||undefined
+     estimate:est
     })
     updated++
    }
+   if(!updated&&!estimates.size)return {applied:false,reason:'no_items'}
    volatileSet=nextVolatile
    metadata.relicsRun={
     ...metadata.relicsRun,
@@ -285,7 +282,7 @@ const MarketCache=(()=>{
   }
 
   function applyDucats(parsed){
-   if(!parsed?.items||parsed.itemCount<=0)return {applied:false,reason:'empty_snapshot'}
+   if(!parsed?.items||parsed.itemCount<=0)return {applied:false,reason:'no_items'}
    const now=nowFn()
    let updated=0
    for(const [itemId,d] of parsed.items.entries()){
@@ -294,10 +291,9 @@ const MarketCache=(()=>{
     const prevEst=existing?.estimate||null
     const est=history.selectEstimate({
      ducatsHour:d.hour,
-     ducatsDay:d.day,
-     previous:prevEst
+     ducatsDay:d.day
     },{minHourlyVolume:policy.MIN_HOURLY_VOLUME,now})
-    if(!est)continue
+    if(!est?.observedAt||prevEst?.observedAt>est.observedAt&&prevEst.source!=='warframe_market_live_legacy')continue
     if(prevEst&&policy.isVolatile(prevEst.price,est.price))volatileSet.add(vkey)
     estimates.set(vkey,{
      itemId,
@@ -305,8 +301,7 @@ const MarketCache=(()=>{
      name:d.name||existing?.name||null,
      rank:0,
      subtype:null,
-     estimate:est,
-     ducats:{hour:d.hour,day:d.day}
+     estimate:est
     })
     updated++
    }
@@ -323,56 +318,45 @@ const MarketCache=(()=>{
    return {applied:true,updated,itemCount:parsed.itemCount}
   }
 
-  function applyWfinfo(parsed){
-   if(!parsed?.items||parsed.itemCount<=0)return {applied:false,reason:'empty_snapshot'}
-   const now=nowFn()
-   let updated=0
-   for(const [itemId,w] of parsed.items.entries()){
-    const vkey=history.buildVariantKey(itemId,0,'')
-    const existing=estimates.get(vkey)
-    // Never overwrite fresher/more reliable official or relics.run estimates.
-    if(existing?.estimate?.price>0&&existing.estimate.source!=='wfinfo'&&existing.estimate.source!=='warframe_market_live_legacy')continue
-    estimates.set(vkey,{
-     itemId,
-     slug:w.slug||existing?.slug||null,
-     name:w.name||existing?.name||null,
-     rank:0,
-     subtype:null,
-     estimate:{price:w.price,source:'wfinfo',basis:'custom_avg',observedAt:w.observedAt,fetchedAt:w.fetchedAt,volume:w.volume,confidence:'fallback'}
-    })
-    updated++
-   }
-   metadata.wfinfo={
-    ...metadata.wfinfo,
-    fetchedAt:parsed.fetchedAt||now,
-    lastAttemptAt:now,
-    itemCount:parsed.itemCount,
-    status:'ok',
-    error:''
-   }
-   return {applied:true,updated,itemCount:parsed.itemCount}
-  }
-
   function shouldFetchRelics(now=nowFn(),force=false){
-   if(force)return true
    const m=metadata.relicsRun
-   const today=history.utcDateString(now)
-   if(m.observedDate===today&&m.itemCount>0)return false
-   if(m.checkedUnpublishedDate===today&&now<(m.retryAfter||0))return false
-   if(m.retryAfter&&now<m.retryAfter)return false
-   return true
+   return !(m.observedDate&&m.itemCount&&estimates.size)&&(force||now>=m.retryAfter)
   }
 
-  function shouldFetchDucats(now=nowFn(),force=false){
-   if(force)return true
-   const m=metadata.ducats
-   if(m.retryAfter&&now<m.retryAfter)return false
-   if(m.fetchedAt>0&&now-m.fetchedAt<policy.DUCATS_INTERVAL&&m.itemCount>0)return false
-   return true
+  function target(name,options={}){
+   const res=resolveItem(name,options)
+   if(!res?.itemId||res.forma)return null
+   const slug=idx.slugById.get(res.itemId)
+   if(!slug)return null
+   const key=history.buildVariantKey(res.itemId,res.rank,res.subtype)
+   return {...res,slug,key}
   }
 
-  // Coalesced batch refresh using provided fetcher({ source, date }) -> { ok, status, kind, body, fetchedAt, retryAfterSec, error }
-  async function refresh({fetcher,force=false,onStage}={}){
+  function applyStatistics(t,response){
+   const now=nowFn(),m=metadata.statistics
+   const previous=estimates.get(t.key)?.estimate
+   const sample=history.closedPrice(response?.history,t,now,policy.MIN_HOURLY_VOLUME)
+   const ok=sample&&(!previous?.observedAt||previous.source==='warframe_market_live_legacy'||sample.observedAt>=previous.observedAt)
+   const code=ok?'ok':sample?'older_date':response?.history?'no_items':responseCode(response)
+   const status=http(response?.status)||(response?.history?200:0)
+   m.lastAttemptAt=now
+   m.status=ok?'ok':'error'
+   m.code=code
+   m.http=status
+   const limited=status===429||status===509
+   m.retryAfter=limited?now+Math.max(60000,(Number(response.retryAfter)||0)*1000):0
+   journal.push({source:'statistics',at:now,date:'',code,http:status})
+   if(journal.length>36)journal.shift()
+   if(!ok)return {changed:false,code,retryAfter:m.retryAfter}
+   m.fetchedAt=now
+   if(previous&&policy.isVolatile(previous.price,sample.price))volatileSet.add(t.key)
+   else volatileSet.delete(t.key)
+   estimates.set(t.key,{itemId:t.itemId,slug:t.slug,name:idx.enById.get(t.itemId),rank:t.rank,subtype:t.subtype,
+    estimate:{...sample,source:'wm_statistics',basis:'weighted_median',fetchedAt:now}})
+   return {changed:true,code}
+  }
+
+  async function refresh({fetcher,force=false,ducats=false}={}){
    if(inflightRefresh)return inflightRefresh
    inflightRefresh=(async()=>{
     const now=nowFn()
@@ -388,8 +372,8 @@ const MarketCache=(()=>{
      if(entry){journal.push(entry);if(journal.length>36)journal.shift()}
     }
     async function attempt(key,source,date,apply){
-     let r,code,received=false
-     try{r=await fetcher({source,...(date?{date}:{})});received=true}
+     let r,code
+     try{r=await fetcher({source,...(date?{date}:{})})}
      catch(e){code=['响应超出大小限制','响应不是有效 UTF-8','读取响应失败'].includes(e)?'response_limit':'request_failed'}
      if(!code){
       if(!r?.ok)code=responseCode(r)
@@ -403,49 +387,21 @@ const MarketCache=(()=>{
      if(key==='relicsRun'&&code==='not_found')code='not_published'
      const status=http(r?.status)
      record(key,date,code,status)
-     return {code,status,wait:Math.max(0,Number(r?.retryAfterSec)||0)*1000,
-      fallbackEligible:received&&!(r?.ok&&r.body)}
+     return {code,status,wait:Math.max(0,Number(r?.retryAfterSec)||0)*1000}
     }
     function outcome(key,r,delay=0){
      const m=metadata[key]
      m.status=r.code==='ok'?'ok':'error';m.code=r.code;m.http=r.status;m.error=''
      m.retryAfter=delay?now+Math.max(delay,r.wait||0):0
-     if(m.status==='error'&&key!=='wfinfo')errors.push(key==='relicsRun'?'relics_run':key)
+     if(m.status==='error')errors.push(key==='relicsRun'?'relics_run':key)
     }
-    if(shouldFetchDucats(now,force)){
-     onStage?.('正在更新 Prime 统计')
+    if(ducats&&now>=metadata.ducats.retryAfter){
      const r=await attempt('ducats','ducats','',(body,fetchedAt)=>applyDucats(history.parseDucats(body,{wmItems,fetchedAt})))
-     outcome('ducats',r,r.code==='ok'?0:r.status===429?60000:15*60000)
-     // Preserve the historical fallback policy: not for malformed JSON, empty
-     // parsed snapshots or a rejected invoke, and never when Ducats has a cache.
-     if(r.fallbackEligible&&!metadata.ducats.itemCount){
-      onStage?.('正在检查备用估值')
-      const w=await attempt('wfinfo','wfinfo','',(body,fetchedAt)=>applyWfinfo(history.parseWfinfo(body,{wmItems,fetchedAt})))
-      outcome('wfinfo',w)
-     }
-    }
-    if(shouldFetchRelics(now,force)){
-     onStage?.('正在下载每日行情')
-     const today=history.utcDateString(now),m=metadata.relicsRun
-     let sawToday404=false,accepted=false,lastFailure=null
-     for(const date of history.candidateDates(now,3)){
-      if(!force&&date===m.observedDate&&m.itemCount>0){accepted=true;break}
-      const r=await attempt('relicsRun','relics_run',date,(body,fetchedAt)=>applyRelicsRun(history.parseRelicsRun(body,{wmItems,date,fetchedAt})))
-      if(r.code==='ok'){accepted=true;break}
-      if(r.code==='not_published'){if(date===today)sawToday404=true;continue}
-      lastFailure=r
-      if(!['invalid_structure','invalid_content','no_items','abnormally_small','older_date'].includes(r.code))break
-     }
-     const current=metadata.relicsRun
-     if(accepted&&lastFailure){
-      current.status='cached';current.code=lastFailure.code;current.http=lastFailure.status;current.error=''
-      current.retryAfter=now+30*60000
-     }else if(lastFailure){outcome('relicsRun',lastFailure,30*60000)}
-     else if(sawToday404){
-      current.checkedUnpublishedDate=today;current.retryAfter=now+policy.RELICS_RETRY_DELAY
-      current.status=accepted||current.itemCount?'cached':'unpublished';current.code='not_published';current.http=404;current.error=''
-     }else if(!accepted){outcome('relicsRun',lastFailure||{code:'request_failed',status:0},30*60000)}
-     else{current.status='ok';current.code='ok';current.http=200;current.error=''}
+     outcome('ducats',r,r.status===429||r.status===509?60000:0)
+    }else if(!ducats&&shouldFetchRelics(now,force)){
+     const date=history.utcDateString(now-policy.DAY)
+     const r=await attempt('relicsRun','relics_run',date,(body,fetchedAt)=>applyRelicsRun(history.parseRelicsRun(body,{wmItems,date,fetchedAt})))
+     outcome('relicsRun',r,r.code==='ok'?0:r.code==='not_published'?policy.RELICS_RETRY_DELAY:30*60000)
     }
     return {changed,attempted,errors,itemCount:uniqueItemCount(),status:getMarketStatus()}
    })().finally(()=>{inflightRefresh=null})
@@ -461,10 +417,10 @@ const MarketCache=(()=>{
   function getMarketStatus(){
    const count=uniqueItemCount()
    const r=metadata.relicsRun
-   const d=metadata.ducats
+   const d=metadata.statistics
    const busy=!!inflightRefresh
-   const lastFetched=Math.max(r.fetchedAt||0,d.fetchedAt||0)
-   const hasError=r.status==='error'||d.status==='error'
+   const lastFetched=Math.max(r.fetchedAt||0,d.fetchedAt||0,metadata.ducats.fetchedAt||0)
+   const hasError=r.status==='error'||d.status==='error'||metadata.ducats.status==='error'
    return {
     busy,
     itemCount:count,
@@ -491,10 +447,9 @@ const MarketCache=(()=>{
    exportMetadata,
    migrateLegacyRewardPrices,
    applyRelicsRun,
-   applyDucats,
-   applyWfinfo,
+   target,
+   applyStatistics,
    shouldFetchRelics,
-   shouldFetchDucats,
    refresh,
    uniqueItemCount,
    getMarketStatus

@@ -63,15 +63,15 @@ test('EE event respects toggle, forwards trigger time and commits once before ov
 test('reward dashboard filters and batch prices use canonical names',async()=>{
  const nodes={},store=new Map()
  const element=()=>({children:[],style:{},append(...els){this.children.push(...els)},replaceChildren(...els){this.children=els}})
- const ctx=vm.createContext({
+ const ctx=vm.createContext({setTimeout,clearTimeout,
   localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
   document:{createElement:element},
   wmItems:{id_vad:['瓦德雅 Prime 枪机','Vadarya Prime Receiver','vadarya_prime_receiver']},
   window:{__TAURI__:{core:{invoke:async(cmd,args)=>{
    if(cmd==='market_cache_load')return {ok:true,metadata:{},estimates:{version:1,items:{}}}
    if(cmd==='market_cache_save')return {ok:true}
-   if(cmd==='market_fetch_batch'&&args.source==='ducats'){
-    return {ok:true,fetchedAt:Date.now(),body:JSON.stringify({payload:{previous_hour:[{item:'id_vad',datetime:new Date().toISOString(),median:12,volume:10}],previous_day:[]}})}
+   if(cmd==='market_fetch_batch'&&args.source==='relics_run'){
+    return {ok:true,fetchedAt:Date.now(),body:JSON.stringify({'Vadarya Prime Receiver':[{order_type:'closed',item_id:'id_vad',datetime:new Date().toISOString(),median:12,volume:10}]})}
    }
    return {ok:false,status:404}
   }}}},
@@ -202,13 +202,14 @@ test('historical reward snapshot prices stay immutable after subsequent market u
  const rewardCatalog={A:{slug:'item_a',ducats:45}}
  const nodes={}
  const el=()=>({style:{},append(){},replaceChildren(){}})
- const ctx=vm.createContext({
+ const ctx=vm.createContext({setTimeout,clearTimeout,
   wmItems,rewardCatalog,
   $:id=>nodes[id]??=el(),document:{createElement:el},
   localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
   window:{__TAURI__:{core:{invoke:async(cmd,args)=>{
    if(cmd==='market_cache_load')return {ok:true,metadata:{},estimates:{version:1,items:{}}}
    if(cmd==='market_cache_save')return {ok:true}
+   if(cmd==='market_fetch_batch'&&args.source==='relics_run')return {ok:true,body:JSON.stringify({'Item A':[{order_type:'closed',median:20,volume:10,datetime:args.date+'T00:00:00Z'}]})}
    if(cmd==='market_fetch_batch'&&args.source==='ducats'){
     return {ok:true,fetchedAt:Date.now(),body:JSON.stringify({payload:{previous_day:[{item:'id_a',datetime:new Date().toISOString(),median:ducatsPrice,volume:20}]}})}
    }
@@ -221,7 +222,7 @@ test('historical reward snapshot prices stay immutable after subsequent market u
  pick(0)
  assert.equal(nodes.roundPlat.textContent,'20')
  ducatsPrice=30
- await ctx.window.marketQuotes.refresh({force:true})
+ await ctx.window.marketQuotes.refresh({ducats:true})
  assert.equal(ctx.window.rewardPrices.A,30)
  // Historical round must still report the price recorded at drop time (20).
  assert.equal(JSON.parse(store.get('relicRounds.v1'))[0].priceSnapshots[0].price,20)

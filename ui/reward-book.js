@@ -110,6 +110,13 @@ const rewardBook=(()=>{
      if(obs)b.title+=' · 行情 '+new Date(obs).toLocaleString('zh-CN')
      if(quote?.history)b.title+=' · '+quote.history
      const value=[e.plat!=null?e.plat+' 白金':e.grade==='Forma'?'':'— 白金',e.ducats!=null?e.ducats+' 杜卡德':''].filter(Boolean).join(' · ')
+     const item=r.keys?.[e.i]||byName.get(e.name)?.key
+     const info=item&&window.marketQuotes?.getEstimateInfo?.(item)
+     if(item&&info&&!info.untradeable){
+      b.setAttribute?.('data-quote',item)
+      const price=info.price??info.referencePrice
+      title.append(node('small',(info.referencePrice?'旧价参考 ':'当前参考 ')+(price?price+' 白金':'—')))
+     }
      b.append(title,node('small',value||(e.grade==='Forma'?'不可交易':e.type)))
      b.onclick=()=>{
       r.pick=e.selected&&!r.inferred?null:e.i

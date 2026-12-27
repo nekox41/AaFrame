@@ -218,6 +218,8 @@ fn display_name(id: &str) -> String {
         .cloned()
         .unwrap_or_else(|| id.rsplit('/').next().unwrap_or(id).into())
 }
+#[path = "riven_cards.rs"]
+mod riven_cards;
 #[path = "mastery.rs"]
 mod mastery;
 #[path = "profile.rs"]
@@ -329,6 +331,7 @@ fn normalize(raw: &str) -> Result<Value> {
         let name = mastery::name(&id).map(str::to_owned).unwrap_or_else(|| display_name(&id));
         json!({"name":name,"category":category,"count":count})
     }).collect();
+    riven_cards::append(data, &mut items);
     mastery::append(data, &mut items);
     profile::append(&doc, data, &mut items);
     Ok(Value::Array(items))

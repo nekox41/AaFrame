@@ -45,10 +45,18 @@ with sync_playwright() as p:
     weapon.fill("Test Rifle")
     weapon.press("Tab")
     search = page.locator("#rvFilters button.pink")
+    assert page.locator('.rvPoles svg').count()==3
+    page.locator('input[name=pol][value=madurai]').check()
+    assert page.evaluate("new FormData(document.querySelector('#rvFilters form')).get('pol')")=='madurai'
+    page.locator('input[name=pol][value=""]').check()
     search.click()
     page.wait_for_function("document.querySelectorAll('.rvGrid section').length===1")
     assert page.locator(".rvGrid section").count() == 1
     assert not errors, errors
+    assert page.locator('.rvCard .rvTitle .rvGrade').count()==0
+    assert page.locator('.rvCard .rvMeta>span').count()==4
+    assert page.locator('.rvStats .rvPlus').count()==2
+    assert '正 ·' not in page.locator('.rvCard').inner_text()
     # Provider error must not be silently labelled an empty market.
     page.evaluate("window.rivenReply={error:'紫卡数据暂不可用'}")
     search.click()

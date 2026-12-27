@@ -203,6 +203,7 @@ const wmHome=(()=>{
     panel.oninput()
    }else{
     panel.oninput=null
+    if(!valid)window.marketQuotes?.recordHistory?.(id,result)
     chart(panel,result.history,tab)
    }
   }

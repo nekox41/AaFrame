@@ -84,8 +84,7 @@ const rvWatch=(()=>{
     if(!list.length)continue
     dirty=true
     for(const r of list){
-     const grade=rvGrade.grade(r.item,rule.type)
-     alerts.push({key:'riven:'+r.id,title:rule.name+' · '+rvTools.price(r)+' 白金 · '+grade.overall,body:statText(r.item,rule.labels)})
+     alerts.push({key:'riven:'+r.id,title:rule.name+' · '+rvTools.price(r)+' 白金',body:statText(r.item,rule.labels)})
     }
     hits.unshift(...list.map(row=>({row,time,type:rule.type,name:rule.name,en:rule.en,labels:rule.labels})))
    }
@@ -102,9 +101,8 @@ const rvWatch=(()=>{
     <div class="bar"><button data-run="${i}" ${r.enabled?'':'disabled'}>立即检测</button><button data-edit="${i}">编辑</button><button data-remove="${i}">删除</button></div></section>`).join('')||'<p>暂无监听规则</p>'
   $('rvHits').innerHTML=hits.map(({row:r,time,name,labels,type},i)=>{
    const g=rvGrade.grade(r.item,type)
-   return `<section><h2>${rvGrade.badge(g)} ${safe(name)} · ${safe(r.item.name)}</h2><small>${safe(time)} · ${safe(r.owner.ingame_name)}</small>
-   ${r.item.attributes.map((a,k)=>`<div class="${a.positive?'rvPlus':'rvMinus'}">${safe(labels[a.url_name]||a.url_name)} <b>${safe(a.value)} ${rvGrade.badge(g,k)}</b></div>`).join('')}
-   <div class="bar"><b>${rvTools.price(r)} 白金</b><button data-copy="${i}">复制私聊</button></div></section>`
+   return '<section class="rvCard">'+rivenCards.body(r.item,name,a=>labels[a.url_name]||a.url_name,k=>rivenCards.rating(g,k),g.details)+
+    '<small>'+safe(time)+' · '+safe(r.owner.ingame_name)+'</small><div class="bar"><b>'+rvTools.price(r)+' 白金</b><button data-copy="'+i+'">复制私聊</button></div></section>'
   }).join('')||'<p>暂无命中记录</p>'
  }
  async function editor(old){
@@ -147,7 +145,7 @@ const rvWatch=(()=>{
  }
  function mount(){
   if(hits.some(h=>!h.type))migrateTypes()
-  $('page').innerHTML=`<article id="rvWatch"><div class="bar"><h2>监听规则</h2><button id="rvAll">立即检测全部</button><button class="pink" id="rvAdd">新建规则</button></div><p id="rvWarn" role="status"></p><div class="rvGrid" id="rvRules"></div><h2>最近命中</h2><div class="rvGrid" id="rvHits"></div></article>`
+  $('page').innerHTML=`<article id="rvWatch"><div class="bar"><h2>监听规则</h2><button id="rvAll">全部检测</button><button class="pink" id="rvAdd">新建规则</button></div><p id="rvWarn" role="status"></p><div class="rvGrid" id="rvRules"></div><h2>最近命中</h2><div class="rvGrid" id="rvHits"></div></article>`
   $('rvAdd').onclick=()=>editor()
   function run(list){
    for(const r of list)if(r.enabled){due.set(r.id,-1);status.set(r.id,'已加入检测队列')}

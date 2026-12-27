@@ -1,0 +1,49 @@
+/* Shared spacing, page controls and keyboard focus. */
+:root{--soft:color-mix(in srgb,var(--surface) 78%,transparent);--edge:color-mix(in srgb,var(--border) 54%,transparent)}
+body :is(button,a,input,select):focus-visible{outline:2px solid var(--rose);outline-offset:2px}
+main>header #title{font-weight:650;letter-spacing:.02em}
+main>header #search{border-radius:11px}
+#nav [data-nav-group]{font-size:11px;letter-spacing:1px;margin-top:16px}
+#nav button{gap:11px;min-height:36px}
+#nav button.active{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--rose) 14%,transparent)}
+#page :is(.bar,.stockTools,.mrTools,.planLinks,.arbFilters,.wmFilters,.rvFields) :is(button,input:not([type=checkbox]),select){padding-block:7px}
+#page :is(.stockTools,.mrTools,.wmFilters,.arbFilters) :is(input,select){font-size:13px;min-height:36px}
+#page :is(.stockTools,.mrTools,.arbFilters,.wmFilters) input:focus{background:var(--surface)}
+#page :is(.planPager,#stockPager){gap:8px;font-variant-numeric:tabular-nums;font-size:13px}
+#page :is(.planPager,#stockPager) button{padding:6px 10px}
+#page :is(.planPager,#stockPager) button:disabled{opacity:.45;cursor:default}
+#page :is(.stockTools,.mrTools,#stockRelicDetail) [data-refresh-quotes]{min-width:88px;font-size:13px}
+#page :is(#stockGrid .stockTile,#mrRows .mrItem){background:var(--soft);border-color:var(--edge);transition:background .15s,border-color .15s}
+#page :is(#stockGrid .stockTile,#mrRows .mrItem):is(:hover,:focus-within){background:var(--active);border-color:var(--rose)}
+#page .stockTile.missing .stockArt{opacity:.63}
+#page .stockTile:not(.missing) strong,#page .mrValue{font-variant-numeric:tabular-nums}
+#page #stockGrid .planEmpty{grid-column:1/-1;border:1px dashed var(--border);border-radius:14px;min-height:172px}
+#page #stockGrid .planEmpty,.wmStream>p:only-child,#rvWatch .rvGrid>p:only-child,.pfBody :is(#pfKills,#pfGear)>p:only-child{display:grid;place-content:center;text-align:center;margin:0;grid-column:1/-1;font-size:13px;color:var(--muted)}
+#page :is(.wmStream,#rvWatch .rvGrid,#pfKills,#pfGear)>p:only-child{min-height:92px}
+#page .wmStream:has(>p:only-child){min-height:0}
+#page .wmColumns h2{padding-bottom:10px;border-bottom:1px solid var(--line)}
+#page #rvWatch>h2{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+#page #rvFilters .rvFields{grid-template-columns:repeat(4,minmax(0,1fr))}
+#page #rvFilters :is(input,select){width:100%;min-width:0}
+#page :is(.pfWallet b,.mrTiles strong,.mrNumbers b,#arbCards,#arbBoard td,#feed),#rounds :is(.medal strong,.roundSummary){font-variant-numeric:tabular-nums}
+#page :is(#asOf,.profile>small){font-size:12px;letter-spacing:0}
+#page :is(#arbBoard,.wmColumns) tbody tr{cursor:default}
+#rounds .roundTag small{letter-spacing:0}
+#rounds .roundTag span small{color:var(--rose);font-size:12px}
+#rounds .bar:has(#refreshParts){margin-bottom:4px}
+#rounds .bar:has(#refreshParts) h2{margin:0}
+#rounds .rewardFilters :is(input,select){min-width:0}
+@media(max-width:1020px){
+ #page #rvFilters .rvFields{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #page .stockTools{gap:6px}
+ #page .stockTools :is(button,select,input){padding-inline:8px}
+ #page .stockTools input{min-width:125px}
+ #page #stockTabs button{padding-inline:8px}
+ #page .mrTiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-height:700px){
+ #nav button{padding-block:6px;min-height:32px}
+ #nav [data-nav-group]{margin-top:9px}
+ .brand{padding-block:12px}
+}
+@media(prefers-reduced-motion:reduce){#page *,#nav button{transition:none!important}}
