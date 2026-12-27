@@ -1,4 +1,5 @@
 """Offline Windows UI regression. Run with Python Playwright and installed Edge."""
+import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -14,7 +15,8 @@ window.__TAURI__={
    catch{return {ok:true,metadata:{},estimates:{version:1,items:{}}}}
   }
   if(cmd==='market_cache_save'){
-   localStorage.setItem('__mockMarketCache',JSON.stringify({ok:true,metadata:args.metadata,estimates:args.estimates}))
+   const prior=JSON.parse(localStorage.getItem('__mockMarketCache')||'{}')
+   localStorage.setItem('__mockMarketCache',JSON.stringify({ok:true,metadata:args.metadata??prior.metadata,estimates:args.estimates??prior.estimates}))
    return {ok:true}
   }
   if(cmd==='market_fetch_batch'){
@@ -31,7 +33,7 @@ window.__TAURI__={
 }
 """
 with sync_playwright() as p:
-    browser = p.chromium.launch(channel='msedge', headless=True)
+    browser = p.chromium.launch(headless=True, **({'executable_path':os.environ['CHROME_BIN']} if os.getenv('CHROME_BIN') else {'channel':'msedge'}))
     page = browser.new_page(viewport={'width':850,'height':590})
     page.set_default_timeout(3500)
     page.route('https://**/*', lambda route: route.abort())
@@ -78,16 +80,43 @@ with sync_playwright() as p:
                 assert page.locator('#roundList tr').first.bounding_box()['y'] < height
     check_filters()
     page.evaluate('window.offline=true;resumePrice({ok:false,status:0,error:"offline"})')
-    page.wait_for_function("document.getElementById('dockState').textContent.includes('失败')||document.getElementById('dockState').textContent.includes('异常')")
     check_filters()
-    page.click('#priceDock')
+    assert page.locator('#rounds #auto, #rounds #rewardGoal, #rounds #priceDock').count()==0
+    search('行情诊断')
+    key('Enter')
+    assert page.inner_text('#title')=='设置'
+    page.wait_for_function("document.getElementById('priceTitle').textContent.includes('均未更新')")
+    assert '请求未完成' in page.inner_text('#marketSources')
+    assert page.is_visible('#auto') and page.is_visible('#rewardGoal')
+    page.select_option('#rewardGoal','ducats')
+    page.uncheck('#auto')
+    page.check('#compactLayout')
     page.evaluate('window.offline=false;window.ready=true')
     page.click('#priceOffline')
-    page.wait_for_function("document.getElementById('dockState').textContent.includes('已缓存')")
+    page.wait_for_function("document.getElementById('priceTitle').textContent.includes('缓存 1 件') && !document.getElementById('priceOffline').disabled")
+    assert '归档尚未发布' in page.inner_text('#marketSources')
+    page.evaluate('go(6)')
     check_filters()
     page.reload()
+    page.locator('#nav [data-go="15"]').click()
+    assert not page.is_checked('#auto') and page.input_value('#rewardGoal')=='ducats'
+    assert page.is_checked('#compactLayout')
+    page.wait_for_function("document.getElementById('priceTitle').textContent.includes('缓存 1 件')")
+    page.locator('#settings summary').click()
+    assert 'HTTP 404' in page.inner_text('#marketJournal')
+    # Metadata-only save must not drop the last good estimates on an all-error attempt.
+    page.evaluate('window.offline=true')
+    page.click('#priceOffline')
+    page.wait_for_function("document.getElementById('priceTitle').textContent.includes('均未更新')")
+    assert '缓存 1 件' in page.inner_text('#priceTitle')
+    page.reload()
+    page.locator('#nav [data-go="15"]').click()
+    page.wait_for_function("document.getElementById('priceTitle').textContent.includes('均未更新')")
+    assert '缓存 1 件' in page.inner_text('#priceTitle')
+    page.click('#settingsNotify'); assert page.is_visible('#notifyCenter'); key('Escape')
+    page.uncheck('#compactLayout')
+    page.check('#auto')
     page.evaluate('go(6)')
-    page.wait_for_function("document.getElementById('dockState').textContent.includes('已缓存')")
     check_filters()
     page.evaluate("acceptStock({source:'手动导入',updated:1000,items:[{category:'misc',name:'测试资源',count:7}]})")
     assert '手动导入' in page.inner_text('#stockStatus')

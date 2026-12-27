@@ -1,6 +1,6 @@
 const wmMarket=(()=>{
  const legacyKey='rewardPrices.v1'
- const dialog=$('priceInit'),dock=$('priceDock')
+ let stageText='',diskState=''
  const times=window.rewardPriceTimes={}
  const prices=window.rewardPrices={}
 
@@ -35,6 +35,7 @@ const wmMarket=(()=>{
   recordActivity:summary=>store.recordActivity(summary),
   updatePersonalHeat:rounds=>store.updatePersonalHeat(rounds),
   getMarketStatus:()=>store.getMarketStatus(),
+  getDiagnostics:()=>({...store.getMarketStatus(),stageText,diskState}),
   refresh:(opts={})=>runRefresh(opts)
  }
 
@@ -59,38 +60,9 @@ const wmMarket=(()=>{
   return {state:'暂无行情',history:'',updated:0,source:null,basis:null}
  }
 
- function formatTime(ms){
-  if(!ms)return '—'
-  try{return new Date(ms).toLocaleString('zh-CN',{hour12:false})}catch{return '—'}
- }
-
  function paint(stage=''){
-  const st=store.getMarketStatus()
-  const busy=st.busy||!!stage
-  const count=st.itemCount
-  const label=stage?stage:st.hasError?(count?'网络异常，已保留本地行情':'行情获取失败'):count?'已缓存 '+count+' 件物品':'正在初始化本地行情'
-  const metaText=[
-   st.observedDate?'统计日期 '+st.observedDate:'',
-   st.lastFetchedAt?'更新 '+formatTime(st.lastFetchedAt):''
-  ].filter(Boolean).join(' · ')
-  const amount=count?count+' 件':'—'
-  if($('priceTitle'))$('priceTitle').textContent=label
-  if($('priceStage'))$('priceStage').textContent=metaText||(busy?'后台批量更新中':'离线可用')
-  if($('priceCount'))$('priceCount').textContent=amount
-  if($('dockState'))$('dockState').textContent=label
-  if($('dockCount'))$('dockCount').textContent=amount
-  if($('priceOffline'))$('priceOffline').hidden=busy
-  if($('priceOffline'))$('priceOffline').textContent=st.hasError?'重试':'刷新行情'
-  const ratio=busy?0.6:count?1:0
-  for(const id of ['priceProgress','dockProgress']){
-   const bar=$(id)
-   if(bar?.style)bar.style.transform='scaleX('+ratio+')'
-  }
- }
-
- function expand(open){
-  if(dialog)dialog.hidden=!open
-  dock?.setAttribute?.('aria-expanded',String(open))
+  stageText=stage
+  window.AaSettings?.paint()
  }
 
  async function invokeFetch({source,date}){
@@ -98,10 +70,13 @@ const wmMarket=(()=>{
   return window.__TAURI__.core.invoke('market_fetch_batch',{source,date:date??null})
  }
 
- async function persistToDisk(){
+ async function persistToDisk(withEstimates=true){
   if(!window.__TAURI__?.core?.invoke)return
-  const snap=store.exportSnapshot()
-  await window.__TAURI__.core.invoke('market_cache_save',{metadata:snap.metadata,estimates:snap.estimates}).catch(()=>{})
+  try{
+   const args=withEstimates?store.exportSnapshot():{metadata:store.exportMetadata(),estimates:null}
+   const res=await window.__TAURI__.core.invoke('market_cache_save',args)
+   diskState=res?.ok===false?'save_failed':''
+  }catch{diskState='save_failed'}
  }
 
  let refreshPromise=null
@@ -116,8 +91,8 @@ const wmMarket=(()=>{
      onStage:stage=>paint(stage)
     })
     syncCompatMaps()
+    if(result.attempted)await persistToDisk(result.changed)
     if(result.changed){
-     await persistToDisk()
      window.refreshRewards?.()
      window.refreshStockPrices?.()
      if($('mrRows')&&typeof renderMastery==='function'&&typeof stock!=='undefined'&&stock.snapshot)renderMastery(stock.snapshot)
@@ -138,10 +113,6 @@ const wmMarket=(()=>{
  }
 
  async function init(){
-  expand(false)
-  if($('priceMin'))$('priceMin').onclick=()=>expand(false)
-  if($('priceOffline'))$('priceOffline').onclick=()=>runRefresh({force:true})
-  if(dock)dock.onclick=()=>expand(dialog.hidden)
   paint('正在初始化本地行情')
 
   // Load persisted local cache first (never blocks OCR or UI).
@@ -150,9 +121,9 @@ const wmMarket=(()=>{
     const saved=await window.__TAURI__.core.invoke('market_cache_load')
     if(saved?.ok){
      store.loadSnapshot({metadata:saved.metadata,estimates:saved.estimates})
-    }
+    }else if(saved?.ok===false)diskState='load_failed'
    }
-  }catch{}
+  }catch{diskState='load_failed'}
 
   // One-time migration from legacy localStorage rewardPrices.v1 preserving original semantics.
   try{

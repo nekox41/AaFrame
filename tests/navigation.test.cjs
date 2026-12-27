@@ -15,8 +15,8 @@ test('snapshot controls navigation, planning flyout, profile and search', () => 
   if(!nodes.has(id))nodes.set(id,element())
   return nodes.get(id)
  }
- const buttons = [0,1,2,3,4,7,6,8,11].map(go=>({...element(),dataset:{go:String(go)}}))
- const groups = [1,7,11].map(i=>({...element(),nextElementSibling:buttons.find(b=>+b.dataset.go===i)}))
+ const buttons = [0,1,2,3,4,7,6,8,11,15].map(go=>({...element(),dataset:{go:String(go)}}))
+ const groups = [1,7,11,15].map(i=>({...element(),nextElementSibling:buttons.find(b=>+b.dataset.go===i)}))
  buttons.forEach((b,i)=>b.nextElementSibling=groups.find(g=>g.nextElementSibling===buttons[i+1])||buttons[i+1])
  const document = {
   body:{...element(),append(el){nodes.set(el.id,el)}},
@@ -32,10 +32,10 @@ test('snapshot controls navigation, planning flyout, profile and search', () => 
  assert.doesNotMatch($('nav').innerHTML,/data-go="(?:5|9)"/)
  run('go(5);go(9)')
  assert.equal(run('current'),0)
- assert.equal($('nav').innerHTML.match(/data-nav-group/g).length,3)
+ assert.equal($('nav').innerHTML.match(/data-nav-group/g).length,4)
  const visible=()=>buttons.filter(b=>!b.hidden).map(b=>+b.dataset.go)
- assert.deepEqual(visible(),[0,1,7,6,11])
- assert.deepEqual(groups.map(g=>g.hidden),[false,false,false])
+ assert.deepEqual(visible(),[0,1,7,6,11,15])
+ assert.deepEqual(groups.map(g=>g.hidden),[false,false,false,false])
  assert.equal($('stockStatus').hidden,false)
  assert.equal($('profileBtn').hidden,true)
  run('openPlanMenu()')
@@ -57,5 +57,5 @@ test('snapshot controls navigation, planning flyout, profile and search', () => 
  assert.doesNotMatch($('results').innerHTML,/data-go/)
  assert.equal($('planMenu').hidden,true)
  assert.equal($('profileBtn').hidden,true)
- assert.deepEqual(visible(),[0,1,7,6,11])
+ assert.deepEqual(visible(),[0,1,7,6,11,15])
 })
