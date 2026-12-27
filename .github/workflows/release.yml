@@ -1,0 +1,241 @@
+name: Auto Release
+
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump mode (auto detects from commits)'
+        type: choice
+        default: auto
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+      version:
+        description: 'Explicit version override (e.g. 0.2.22), optional'
+        type: string
+        required: false
+      prerelease:
+        description: 'Mark release as prerelease'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & Publish Windows Release
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Determine release version from commits
+        id: version
+        shell: pwsh
+        env:
+          INPUT_BUMP: ${{ inputs.bump || 'auto' }}
+          INPUT_VERSION: ${{ inputs.version || '' }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch --tags --force
+
+          $headTags = @(git tag --points-at HEAD --list 'v*' | Where-Object { $_ -match '^v\d+\.\d+\.\d+' })
+          if ($env:EVENT_NAME -eq 'push' -and $headTags.Count -gt 0 -and !$env:INPUT_VERSION) {
+            Write-Output "HEAD is already tagged ($($headTags -join ', ')); skipping release."
+            "should_release=false" | Add-Content $env:GITHUB_OUTPUT
+            exit 0
+          }
+
+          $latestTag = (git tag --list 'v*' --sort=-v:refname | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1)
+          if (!$latestTag) {
+            $latestTag = 'v0.2.21'
+          }
+          $verStr = $latestTag.TrimStart('v')
+          $parts = $verStr.Split('.')
+          $major = [int]$parts[0]
+          $minor = [int]$parts[1]
+          $patch = [int]$parts[2]
+
+          if ($env:INPUT_VERSION -and $env:INPUT_VERSION.Trim() -ne '') {
+            $explicit = $env:INPUT_VERSION.Trim()
+            if ($explicit -notmatch '^v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+              throw "Invalid version override: $explicit"
+            }
+            $tag = if ($explicit.StartsWith('v')) { $explicit } else { "v$explicit" }
+            $bumpReason = 'explicit'
+          } else {
+            $bump = $env:INPUT_BUMP
+            if ($bump -eq 'auto') {
+              $hasTag = (git rev-parse -q --verify "refs/tags/$latestTag" 2>$null)
+              $range = if ($hasTag) { "$latestTag..HEAD" } else { 'HEAD' }
+              $commits = @(git log $range --format='%s%n%b')
+              $bump = 'patch'
+              foreach ($line in $commits) {
+                if ($line -match 'BREAKING CHANGE' -or $line -match '^[a-z]+(\([^)]+\))?!:') {
+                  $bump = 'major'
+                  break
+                }
+                if ($line -match '^feat(\([^)]+\))?:') {
+                  $bump = 'minor'
+                }
+              }
+              $bumpReason = "auto ($bump from commits since $latestTag)"
+            } else {
+              $bumpReason = "manual ($bump)"
+            }
+
+            switch ($bump) {
+              'major' { $major += 1; $minor = 0; $patch = 0 }
+              'minor' { $minor += 1; $patch = 0 }
+              default { $patch += 1 }
+            }
+            $tag = "v$major.$minor.$patch"
+          }
+
+          $existingTag = git rev-parse -q --verify "refs/tags/$tag" 2>$null
+          if ($existingTag) {
+            throw "Tag $tag already exists."
+          }
+
+          "should_release=true" | Add-Content $env:GITHUB_OUTPUT
+          "tag=$tag" | Add-Content $env:GITHUB_OUTPUT
+          "previous_tag=$latestTag" | Add-Content $env:GITHUB_OUTPUT
+          "### Release Plan" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Previous tag: ``$latestTag``" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- New tag: ``$tag`` ($bumpReason)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Commit: ``$env:GITHUB_SHA``" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - name: Run frontend and Rust tests
+        if: steps.version.outputs.should_release == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node --test tests/*.test.cjs
+          if ($LASTEXITCODE) { throw 'Node unit tests failed' }
+          foreach ($crate in @('ocr-det', 'ocr-rec', 'ocr-reward', 'ocr-riven-refinement', 'ocr-runtime', 'market-public')) {
+            Write-Output "Testing crate: $crate"
+            cargo test --locked --release --manifest-path "crates/$crate/Cargo.toml"
+            if ($LASTEXITCODE) { throw "Native crate tests failed: $crate" }
+          }
+          cargo test --locked --release -q
+          if ($LASTEXITCODE) { throw 'Application tests failed' }
+
+      - name: Build optimized Release binary
+        if: steps.version.outputs.should_release == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build --locked --release
+          if ($LASTEXITCODE) { throw 'Cargo Release build failed' }
+          foreach ($artifact in 'target/release/aa-warframe.exe', 'target/release/WebView2Loader.dll') {
+            if (!(Test-Path -LiteralPath $artifact -PathType Leaf)) {
+              throw "Missing release artifact: $artifact"
+            }
+          }
+
+      - name: Stage native OCR assets and package ZIP
+        if: steps.version.outputs.should_release == 'true'
+        shell: pwsh
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $assets = Get-Content -LiteralPath 'scripts/native-ocr-assets.json' -Raw | ConvertFrom-Json
+          $dlDir = Join-Path $env:RUNNER_TEMP 'aaframe-release-assets'
+          New-Item -ItemType Directory -Force -Path $dlDir | Out-Null
+
+          $sourceZip = Join-Path $dlDir "AaFrame-$($assets.release)-windows-x64.zip"
+          Write-Output "Downloading pinned OCR asset archive: $($assets.url)"
+          Invoke-WebRequest -Uri $assets.url -OutFile $sourceZip
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $sourceZip).Hash.ToLowerInvariant() -cne $assets.archiveSha256) {
+            throw 'Source ZIP SHA-256 mismatch'
+          }
+
+          $ortWheel = Join-Path $dlDir $assets.ortWheel.filename
+          Write-Output "Downloading pinned ORT wheel: $($assets.ortWheel.url)"
+          Invoke-WebRequest -Uri $assets.ortWheel.url -OutFile $ortWheel
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $ortWheel).Hash.ToLowerInvariant() -cne $assets.ortWheel.sha256) {
+            throw 'ORT wheel SHA-256 mismatch'
+          }
+
+          $stageDir = Join-Path $env:RUNNER_TEMP "aaframe-stage-$env:TAG"
+          & ./scripts/pack-native-ocr.ps1 -SourceZip $sourceZip -OrtWheel $ortWheel -StageDirectory $stageDir | Out-Null
+
+          Copy-Item -LiteralPath 'target/release/aa-warframe.exe', 'target/release/WebView2Loader.dll', 'LICENSE' -Destination $stageDir
+
+          $zipName = "AaFrame-$env:TAG-windows-x64.zip"
+          $zipPath = Join-Path $env:RUNNER_TEMP $zipName
+          Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
+          $shaPath = "$zipPath.sha256"
+          Set-Content -LiteralPath $shaPath -Value "$hash  $zipName" -Encoding Ascii -NoNewline
+
+          $exeBytes = (Get-Item -LiteralPath (Join-Path $stageDir 'aa-warframe.exe')).Length
+          $zipBytes = (Get-Item -LiteralPath $zipPath).Length
+          $unpackedBytes = (Get-ChildItem -LiteralPath $stageDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
+
+          "AA_ZIP_PATH=$zipPath" | Add-Content $env:GITHUB_ENV
+          "AA_SHA_PATH=$shaPath" | Add-Content $env:GITHUB_ENV
+          "AA_ZIP_NAME=$zipName" | Add-Content $env:GITHUB_ENV
+          "AA_ZIP_SHA=$hash" | Add-Content $env:GITHUB_ENV
+
+          "### Package Sizes" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- ``aa-warframe.exe``: $exeBytes bytes ($([math]::Round($exeBytes / 1MB, 2)) MB)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- ZIP (``$zipName``): $zipBytes bytes ($([math]::Round($zipBytes / 1MB, 2)) MB)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- Unpacked total: $unpackedBytes bytes ($([math]::Round($unpackedBytes / 1MB, 2)) MB)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "- SHA-256: ``$hash``" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - name: Create tag and publish GitHub Release
+        if: steps.version.outputs.should_release == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PREV_TAG: ${{ steps.version.outputs.previous_tag }}
+          PRERELEASE: ${{ inputs.prerelease || false }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a $env:TAG -m "Release $env:TAG"
+          git push origin $env:TAG
+
+          $notes = @(
+            "### AaFrame $env:TAG (Windows x64)",
+            "",
+            "- Archive: ``$env:AA_ZIP_NAME``",
+            "- SHA-256: ``$env:AA_ZIP_SHA``",
+            "- Built automatically from commit ``$env:GITHUB_SHA``",
+            ""
+          ) -join "`n"
+          $notesFile = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          Set-Content -LiteralPath $notesFile -Value $notes -Encoding utf8
+
+          $argsList = @(
+            'release', 'create', $env:TAG,
+            $env:AA_ZIP_PATH, $env:AA_SHA_PATH,
+            '--title', "AaFrame $env:TAG",
+            '--notes-file', $notesFile,
+            '--generate-notes'
+          )
+          if ($env:PRERELEASE -eq 'true') {
+            $argsList += '--prerelease'
+          }
+          gh @argsList
+          if ($LASTEXITCODE) { throw 'gh release create failed' }
