@@ -37,8 +37,8 @@ const rvGrade=(()=>{
   const thresholds=[9.5,7.5,5.5,3.5,1.5,-1.5,-3.5,-5.5,-7.5,-9.5,-Infinity]
   return ['S','A+','A','A-','B+','B','B-','C+','C','C-','F'][thresholds.findIndex(t=>d+1e-9>=t)]
  }
- const disposition=1.2
- function grade(item,type=item.riven_type){
+ // Market panels use the historical reference factor; owned cards pass their actual variant.
+ function grade(item,type=item.riven_type,disposition=1.2){
   const attrs=item.attributes,rank=item.mod_rank??8
   const pos=attrs.filter(a=>a.positive).length,combo=multipliers[String(pos)+(attrs.length-pos)]
   const factor=Number.isInteger(rank)&&rank>=0&&rank<=8?9/(rank+1):NaN

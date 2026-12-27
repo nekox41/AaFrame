@@ -146,6 +146,7 @@ function renderInventory(i){
  }
  if(+i===1||+i===2)return stockGrid.show(doc,+i===2)
  if(+i===4||+i===12)return planner.render(doc,+i===12)
+ if(+i===8)return ownedRivenView.mount(doc)
  if(+i===10)return renderProfile(doc)
  if(+i===3)return renderMastery(doc)
  const items=doc.items.filter(x=>!inventoryFilters[i]||inventoryFilters[i].includes(x.category))
