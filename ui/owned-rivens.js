@@ -9,7 +9,7 @@ const ownedRivenData=(()=>{
   const w=trimmed(raw.weapon_url_name), type=trimmed(raw.riven_type)
   const attributes=raw.attributes.map(z=>{
    const slug=trimmed(z?.url_name)
-   return {url_name:attr(slug)?slug:'',name:trimmed(z?.label),positive:typeof z?.positive==='boolean'?z.positive:null,
+   return {url_name:attr(slug)?slug:'',name:trimmed(z?.label||z?.name),positive:typeof z?.positive==='boolean'?z.positive:null,
     value:Number.isFinite(z?.value)?z.value:null,unit:['%','m','s','°','x'].includes(z?.unit)?z.unit:''}
   })
   if(!w&&!trimmed(raw.weapon_name)&&!trimmed(raw.name))return null
